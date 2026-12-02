@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">Klang</string>
+
+    <string name="search_hint">Search songs, artists, albums</string>
+    <string name="action_search">Search</string>
+    <string name="action_close_search">Close search</string>
+    <string name="action_more">More</string>
+    <string name="menu_online_lyrics">Fetch lyrics online</string>
+    <string name="menu_rescan">Rescan library</string>
+
+    <string name="permission_title">Klang needs access to your music</string>
+    <string name="permission_body">Klang only reads audio files on this device and never uploads them.</string>
+    <string name="permission_grant">Grant access</string>
+    <string name="permission_open_settings">Open settings</string>
+
+    <string name="library_empty">No music found on this device</string>
+    <string name="library_error">Could not read the music library</string>
+    <string name="no_results">No matches</string>
+    <string name="retry">Retry</string>
+    <plurals name="track_count">
+        <item quantity="one">%d song</item>
+        <item quantity="other">%d songs</item>
+    </plurals>
+    <string name="shuffle_all">Shuffle</string>
+    <string name="unknown_artist">Unknown artist</string>
+
+    <string name="play">Play</string>
+    <string name="pause">Pause</string>
+    <string name="next">Next</string>
+    <string name="previous">Previous</string>
+    <string name="shuffle">Shuffle</string>
+    <string name="repeat">Repeat</string>
+    <string name="collapse">Collapse</string>
+    <string name="show_lyrics">Lyrics</string>
+    <string name="show_cover">Cover</string>
+
+    <string name="lyrics_loading">Looking for lyrics…</string>
+    <string name="lyrics_not_found">No lyrics</string>
+    <string name="lyrics_offline">No lyrics (online lookup is off)</string>
+</resources>
