@@ -83,12 +83,22 @@ private val tabItems = listOf(
 /** 当前显示的页面（用于切换动画判断前进 / 后退）。 */
 private data class Dest(val depth: Int, val screen: Screen?, val tab: Tab)
 
+/** 页面的唯一键：同一层级同一页面（或同一标签）共用一份保存的状态。 */
+private fun navKey(d: Dest): String = when (val s = d.screen) {
+    null -> "tab:${d.tab}"
+    is Screen.Playlist -> "${d.depth}:pl:${s.playlist.source.key}:${s.playlist.id}"
+    is Screen.Songs -> "${d.depth}:songs:${s.title}"
+    is Screen.Group -> "${d.depth}:group:${s.group.title}:${s.group.subtitle}"
+    else -> "${d.depth}:${s}"
+}
+
 private sealed interface Screen {
     data class Playlist(val playlist: CloudPlaylist) : Screen
     data class Login(val source: SongSource) : Screen
     data class Group(val group: SongGroup) : Screen
     data class Local(val playlistId: String) : Screen
     data object Recent : Screen
+    data class Songs(val title: String, val songs: List<Song>) : Screen
     data object Settings : Screen
     data object Stats : Screen
     data object Effects : Screen
@@ -163,33 +173,39 @@ fun KlangApp(
             Box(Modifier.fillMaxSize().layerBackdrop(backdrop).background(background)) {
                 // 页面切换动画：进入二级页从右侧滑入，返回反向滑出；切换标签淡入淡出
                 val dest = Dest(stack.size, stack.lastOrNull(), tab)
+                val saveable = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
                 androidx.compose.animation.AnimatedContent(
                     targetState = dest,
                     transitionSpec = {
-                        val spec = androidx.compose.animation.core.tween<androidx.compose.ui.unit.IntOffset>(320, easing = androidx.compose.animation.core.FastOutSlowInEasing)
+                        // iOS 式：新页面不透明地从右侧盖上来，旧页面向左略移；返回时当前页向右滑走，露出下面的上一页。
+                        // 不做淡入淡出，避免两页半透明叠在一起（看起来像内容重复、画面抽动）。
+                        val spec = androidx.compose.animation.core.tween<androidx.compose.ui.unit.IntOffset>(340, easing = androidx.compose.animation.core.FastOutSlowInEasing)
                         when {
                             targetState.depth > initialState.depth ->
-                                (androidx.compose.animation.slideInHorizontally(spec) { it } + fadeIn()) togetherWith
-                                    (androidx.compose.animation.slideOutHorizontally(spec) { -it / 4 } + fadeOut())
+                                androidx.compose.animation.slideInHorizontally(spec) { it } togetherWith
+                                    androidx.compose.animation.slideOutHorizontally(spec) { -it / 4 }
                             targetState.depth < initialState.depth ->
-                                (androidx.compose.animation.slideInHorizontally(spec) { -it / 4 } + fadeIn()) togetherWith
-                                    (androidx.compose.animation.slideOutHorizontally(spec) { it } + fadeOut())
-                            else -> fadeIn(androidx.compose.animation.core.tween(220, delayMillis = 60)) togetherWith fadeOut(androidx.compose.animation.core.tween(160))
+                                (androidx.compose.animation.slideInHorizontally(spec) { -it / 4 } togetherWith
+                                    androidx.compose.animation.slideOutHorizontally(spec) { it })
+                                    .apply { targetContentZIndex = -1f }
+                            // 切换标签：旧页先淡出，新页再淡入，两页不同时出现
+                            else -> fadeIn(androidx.compose.animation.core.tween(160, delayMillis = 110)) togetherWith
+                                fadeOut(androidx.compose.animation.core.tween(110))
                         }
                     },
-                    contentKey = { "${it.depth}:${it.screen ?: it.tab}" },
+                    contentKey = { navKey(it) },
                     label = "nav",
                 ) { d ->
+                // 每个页面的滚动位置等状态单独保存：返回上一页时还在原来的位置，不会重建后跳回顶部
+                saveable.SaveableStateProvider(navKey(d)) {
                 val top = d.screen
                 val shownTab = d.tab
                 if (top != null) {
                     SubScreen(
                         title = when (top) {
-                            is Screen.Playlist -> top.playlist.name
+                            // 歌单 / 专辑等详情页：名字在页头大字显示，标题栏不再重复
+                            is Screen.Playlist, is Screen.Group, is Screen.Local, Screen.Recent, is Screen.Songs -> ""
                             is Screen.Login -> if (top.source == SongSource.NETEASE) "登录网易云音乐" else "登录 QQ 音乐"
-                            is Screen.Group -> top.group.title
-                            is Screen.Local -> playlists.firstOrNull { it.id == top.playlistId }?.name.orEmpty()
-                            Screen.Recent -> "最近播放"
                             Screen.Settings -> "设置"
                             Screen.Stats -> "听歌统计"
                             Screen.Effects -> "音效与信号路径"
@@ -223,6 +239,7 @@ fun KlangApp(
                                 LaunchedEffect(Unit) { vm.loadRecent() }
                                 SongCollectionContent("最近播放", "${recent.size} 首", recent, player.mediaId, padding, actions, play, vm::shuffleAll)
                             }
+                            is Screen.Songs -> SongCollectionContent(top.title, "${top.songs.size} 首", top.songs, player.mediaId, padding, actions, play, vm::shuffleAll)
                             Screen.Settings -> SettingsContent(cloud, vm.settings, padding, openLogin, vm::refreshLibrary, vm::clearCloudCache)
                             Screen.Stats -> StatsContent(vm, padding, onPlay = play)
                             Screen.Effects -> EffectsContent(vm, padding)
@@ -244,16 +261,21 @@ fun KlangApp(
                         bottomSpace = dockSpace,
                     ) { padding ->
                         when (shownTab) {
-                            Tab.Home -> HomeContent(
-                                home = home,
-                                neteaseLoggedIn = neAcc != null,
-                                qqLoggedIn = qqAcc != null,
-                                contentPadding = padding,
-                                onPlay = play,
-                                onPersonalFm = vm::startPersonalFm,
-                                onOpenPlaylist = openPlaylist,
-                                onLogin = openLogin,
-                            )
+                            Tab.Home -> {
+                                LaunchedEffect(player.song?.key) { vm.loadRecent() }
+                                HomeContent(
+                                    home = home,
+                                    recent = recent,
+                                    neteaseLoggedIn = neAcc != null,
+                                    qqLoggedIn = qqAcc != null,
+                                    contentPadding = padding,
+                                    onPlay = play,
+                                    onOpenSongs = { title, songs -> stack.add(Screen.Songs(title, songs)) },
+                                    onPersonalFm = vm::startPersonalFm,
+                                    onOpenPlaylist = openPlaylist,
+                                    onLogin = openLogin,
+                                )
+                            }
                             Tab.Library -> LibraryContent(
                                 state = libraryState,
                                 tracks = tracks,
@@ -291,6 +313,7 @@ fun KlangApp(
                     }
                 }
                 }
+                }
             }
 
             // 悬浮的玻璃底栏：迷你播放器 + 标签栏 + 搜索按钮。
@@ -316,7 +339,8 @@ fun KlangApp(
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                         GlassTabBar(
                             items = tabItems,
-                            selected = if (stack.isNotEmpty()) -1 else when (tab) {
+                            // 二级页面仍高亮所属的标签；再点一次当前标签回到该标签的首页（同 iOS）
+                            selected = when (tab) {
                                 Tab.Home -> 0
                                 Tab.Library -> 1
                                 Tab.Me -> 2
@@ -442,6 +466,8 @@ private fun TabScreen(
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = bg, scrolledContainerColor = bg),
+                // 大标题紧贴状态栏下方（默认展开高度上面空得太多）
+                expandedHeight = 104.dp,
                 scrollBehavior = scroll,
             )
         },

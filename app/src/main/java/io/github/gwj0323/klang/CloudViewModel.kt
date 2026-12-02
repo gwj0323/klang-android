@@ -40,6 +40,8 @@ data class HomeState(
     val neteasePlaylists: Load<List<CloudPlaylist>> = Load.Idle,
     val qqRadar: Load<List<Song>> = Load.Idle,
     val qqPlaylists: Load<List<CloudPlaylist>> = Load.Idle,
+    /** 推荐歌单（网易云，未登录也有）。 */
+    val recommendPlaylists: Load<List<CloudPlaylist>> = Load.Idle,
 )
 
 data class QrUi(
@@ -61,6 +63,9 @@ class CloudViewModel(app: Application) : AndroidViewModel(app) {
     val neteaseAccount = netease.account
     val qqAccount = qq.account
 
+    // 必须在 init 之前初始化：init 里会立即（同步）开始加载首页，用到这个缓存
+    private val cache = g.listCache
+
     private val _home = MutableStateFlow(HomeState())
     val home: StateFlow<HomeState> = _home.asStateFlow()
 
@@ -74,7 +79,6 @@ class CloudViewModel(app: Application) : AndroidViewModel(app) {
         loadQqHome()
     }
 
-    private val cache = g.listCache
     private fun today() = java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.ROOT).format(java.util.Date())
 
     /**
@@ -102,6 +106,10 @@ class CloudViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun loadNeteaseHome() {
+        val recKey = "netease_recpl_${today()}_${if (netease.isLoggedIn) "u" else "g"}"
+        refreshInto({ cache.playlists(recKey) }, { netease.recommendPlaylists() }, { cache.savePlaylists(recKey, it) }) { r ->
+            _home.update { it.copy(recommendPlaylists = r) }
+        }
         if (!netease.isLoggedIn) {
             _home.update { it.copy(neteaseDaily = Load.Idle, neteasePlaylists = Load.Idle) }
             return

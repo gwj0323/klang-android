@@ -1,5 +1,11 @@
 package io.github.gwj0323.klang.ui
 
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
@@ -131,8 +137,10 @@ fun ProvideBackdrop(backdrop: LayerBackdrop, content: @Composable () -> Unit) {
 data class TabItem(val label: String, val icon: ImageVector)
 
 /**
- * 悬浮玻璃标签栏（iOS 风格）：整条胶囊是液态玻璃，选中项下面有一块亮一些的玻璃“滑块”，
- * 切换时用弹簧动画滑过去；按下时整条略微放大，松手回弹。
+ * 悬浮玻璃标签栏（iOS 26/27 风格）：
+ * - 整条胶囊是液态玻璃，选中项下面有一块玻璃“气泡”；
+ * - 按住后左右拖动，气泡跟着手指连续移动（按住时气泡和整条栏略微放大），手指下的图标实时高亮；
+ * - 松手后气泡用弹簧吸附到最近的标签并切换。轻点也可以直接切换。
  */
 @Composable
 fun GlassTabBar(
@@ -141,35 +149,64 @@ fun GlassTabBar(
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(if (pressed) 1.04f else 1f, spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMediumLow), label = "bar-scale")
-    val position by animateFloatAsState(
-        targetValue = selected.coerceAtLeast(0).toFloat(),
-        animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow),
-        label = "pill",
-    )
+    val scope = rememberCoroutineScope()
+    val pos = remember { Animatable(selected.coerceAtLeast(0).toFloat()) }
+    var dragging by remember { mutableStateOf(false) }
+    // 外部切换（比如从别处跳到某个标签）时，气泡滑过去
+    LaunchedEffect(selected) {
+        if (!dragging && selected >= 0) pos.animateTo(selected.toFloat(), spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow))
+    }
+    val barScale by animateFloatAsState(if (dragging) 1.035f else 1f, spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMediumLow), label = "bar-scale")
+    val pillScale by animateFloatAsState(if (dragging) 1.12f else 1f, spring(dampingRatio = 0.5f, stiffness = Spring.StiffnessMedium), label = "pill-scale")
     val shape = RoundedCornerShape(50)
     val dark = isSystemInDarkTheme()
     val content = MaterialTheme.colorScheme.onSurface
     val accent = MaterialTheme.colorScheme.primary
+    val last = (items.size - 1).toFloat()
+    val active = if (dragging) pos.value.roundToInt() else selected
+    val currentOnSelect by rememberUpdatedState(onSelect)
 
     BoxWithConstraints(
         modifier
             .height(64.dp)
-            .graphicsLayer { scaleX = scale; scaleY = scale }
-            .liquidGlass(shape),
+            .graphicsLayer { scaleX = barScale; scaleY = barScale }
+            .liquidGlass(shape)
+            .pointerInput(items.size) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val w = size.width.toFloat() / items.size
+                    fun index(x: Float) = (x / w - 0.5f).coerceIn(0f, last)
+                    dragging = true
+                    var x = down.position.x
+                    scope.launch { pos.animateTo(index(x), spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMedium)) }
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!change.pressed) break
+                        if (change.position.x != x) {
+                            x = change.position.x
+                            change.consume()
+                            scope.launch { pos.snapTo(index(x)) }
+                        }
+                    }
+                    dragging = false
+                    val target = index(x).roundToInt()
+                    scope.launch { pos.animateTo(target.toFloat(), spring(dampingRatio = 0.68f, stiffness = Spring.StiffnessMediumLow)) }
+                    currentOnSelect(target)
+                }
+            },
     ) {
         val itemWidth = maxWidth / items.size
         val density = LocalDensity.current
-        // 选中项的玻璃滑块
-        if (selected >= 0) {
+        // 玻璃气泡
+        if (selected >= 0 || dragging) {
             Box(
                 Modifier
-                    .offset { IntOffset(with(density) { (itemWidth * position).roundToPx() }, 0) }
+                    .offset { IntOffset(with(density) { (itemWidth * pos.value).roundToPx() }, 0) }
                     .width(itemWidth)
                     .fillMaxHeight()
                     .padding(5.dp)
+                    .graphicsLayer { scaleX = pillScale; scaleY = pillScale }
                     .clip(shape)
                     .liquidGlass(shape, strong = false)
                     .background(accent.copy(alpha = if (dark) 0.22f else 0.14f)),
@@ -177,12 +214,11 @@ fun GlassTabBar(
         }
         Row(Modifier.fillMaxSize()) {
             items.forEachIndexed { i, item ->
-                val isSel = i == selected
+                val isSel = i == active
                 Column(
                     Modifier
                         .weight(1f)
-                        .fillMaxHeight()
-                        .clickable(interactionSource = interaction, indication = null) { onSelect(i) },
+                        .fillMaxHeight(),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
                 ) {

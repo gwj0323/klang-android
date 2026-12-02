@@ -1,44 +1,43 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name" translatable="false">Klang</string>
+    <string name="search_hint">搜索歌曲、歌手、专辑</string>
+    <string name="action_search">搜索</string>
+    <string name="action_close_search">关闭搜索</string>
+    <string name="action_more">更多</string>
+    <string name="menu_online_lyrics">联网获取歌词</string>
+    <string name="menu_rescan">重新扫描曲库</string>
 
-    <string name="search_hint">Search songs, artists, albums</string>
-    <string name="action_search">Search</string>
-    <string name="action_close_search">Close search</string>
-    <string name="action_more">More</string>
-    <string name="menu_online_lyrics">Fetch lyrics online</string>
-    <string name="menu_rescan">Rescan library</string>
+    <string name="permission_title">Klang 需要访问你的音乐</string>
+    <string name="permission_body">Klang 只读取本机的音频文件，不会上传任何内容。</string>
+    <string name="permission_grant">授予权限</string>
+    <string name="permission_open_settings">打开设置</string>
 
-    <string name="permission_title">Klang needs access to your music</string>
-    <string name="permission_body">Klang only reads audio files on this device and never uploads them.</string>
-    <string name="permission_grant">Grant access</string>
-    <string name="permission_open_settings">Open settings</string>
-
-    <string name="library_empty">No music found on this device</string>
-    <string name="library_error">Could not read the music library</string>
-    <string name="no_results">No matches</string>
-    <string name="retry">Retry</string>
+    <string name="library_empty">本机没有找到音乐</string>
+    <string name="library_error">读取曲库失败</string>
+    <string name="no_results">没有匹配的结果</string>
+    <string name="retry">重试</string>
     <plurals name="track_count">
-        <item quantity="one">%d song</item>
-        <item quantity="other">%d songs</item>
+        <item quantity="one">共 %d 首</item>
+        <item quantity="other">共 %d 首</item>
     </plurals>
-    <string name="shuffle_all">Shuffle</string>
-    <string name="unknown_artist">Unknown artist</string>
+    <string name="shuffle_all">随机播放</string>
+    <string name="unknown_artist">未知歌手</string>
 
-    <string name="play">Play</string>
-    <string name="pause">Pause</string>
-    <string name="next">Next</string>
-    <string name="previous">Previous</string>
-    <string name="shuffle">Shuffle</string>
-    <string name="repeat">Repeat</string>
-    <string name="collapse">Collapse</string>
-    <string name="show_lyrics">Lyrics</string>
-    <string name="show_cover">Cover</string>
+    <string name="play">播放</string>
+    <string name="pause">暂停</string>
+    <string name="next">下一首</string>
+    <string name="previous">上一首</string>
+    <string name="shuffle">随机</string>
+    <string name="repeat">循环</string>
+    <string name="collapse">收起</string>
+    <string name="show_lyrics">歌词</string>
+    <string name="show_cover">封面</string>
 
-    <string name="play_next">Play next</string>
-    <string name="add_to_queue">Add to queue</string>
+    <string name="play_next">下一首播放</string>
+    <string name="add_to_queue">加入播放队列</string>
 
-    <string name="lyrics_loading">Looking for lyrics…</string>
-    <string name="lyrics_not_found">No lyrics</string>
-    <string name="lyrics_offline">No lyrics (online lookup is off)</string>
+    <string name="lyrics_loading">正在查找歌词…</string>
+    <string name="lyrics_not_found">暂无歌词</string>
+    <string name="lyrics_offline">暂无歌词（联网获取已关闭）</string>
 </resources>

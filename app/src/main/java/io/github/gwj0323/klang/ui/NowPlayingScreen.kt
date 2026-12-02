@@ -92,7 +92,8 @@ fun NowPlayingScreen(
     val palette = rememberCoverPalette(song)
     val pager = rememberPagerState(pageCount = { 2 })
     val scope = rememberCoroutineScope()
-    val smoothPos = rememberSmoothPosition(state.positionMs, state.isPlaying, state.speed)
+    val position by vm.position.collectAsStateWithLifecycle()
+    val smoothPos = rememberSmoothPosition(position, state.isPlaying, state.speed)
 
     var menu by remember { mutableStateOf(false) }
     var queueSheet by remember { mutableStateOf(false) }
@@ -249,7 +250,7 @@ fun NowPlayingScreen(
                 }
             }
 
-            ImmersiveSeekBar(state.positionMs, state.durationMs, vm::seekTo)
+            ImmersiveSeekBar(position, state.durationMs, vm::seekTo)
 
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),

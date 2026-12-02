@@ -226,6 +226,22 @@ class NeteaseApi(
         }
     }
 
+    /** 推荐歌单（登录后按口味推荐，未登录也有通用推荐）。 */
+    suspend fun recommendPlaylists(limit: Int = 30): List<CloudPlaylist> {
+        val res = call("/weapi/personalized/playlist", JSONObject().put("limit", limit).put("total", true).put("n", 1000))
+        if (!res.ok()) return emptyList()
+        return res.arr("result").objects().mapNotNull { pl ->
+            val id = pl.long("id").takeIf { it != 0L } ?: return@mapNotNull null
+            CloudPlaylist(
+                source = SongSource.NETEASE,
+                id = id.toString(),
+                name = pl.str("name") ?: return@mapNotNull null,
+                trackCount = pl.int("trackCount"),
+                coverUrl = pl.str("picUrl")?.takeIf(NetGuard::isNetease)?.let { thumb(it, 300) },
+            )
+        }
+    }
+
     suspend fun dailyRecommend(): List<Song> {
         val res = call("/weapi/v3/discovery/recommend/songs")
         if (!res.ok()) return emptyList()

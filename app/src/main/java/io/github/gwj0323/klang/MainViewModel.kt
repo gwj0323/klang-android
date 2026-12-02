@@ -51,9 +51,7 @@ data class PlayerUiState(
     val song: Song? = null,
     val isPlaying: Boolean = false,
     val isBuffering: Boolean = false,
-    val positionMs: Long = 0,
     val durationMs: Long = 0,
-    val bufferedMs: Long = 0,
     val shuffle: Boolean = false,
     val repeatMode: Int = Player.REPEAT_MODE_OFF,
     val hasNext: Boolean = false,
@@ -93,6 +91,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _player = MutableStateFlow(PlayerUiState())
     val player: StateFlow<PlayerUiState> = _player.asStateFlow()
+
+    /** 播放进度（毫秒），单独更新。 */
+    private val _position = MutableStateFlow(0L)
+    val position: StateFlow<Long> = _position.asStateFlow()
 
     private val _queue = MutableStateFlow<List<Song>>(emptyList())
     val queue: StateFlow<List<Song>> = _queue.asStateFlow()
@@ -140,14 +142,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         connect()
         viewModelScope.launch {
             while (isActive) {
-                controller?.let { c ->
-                    if (c.isPlaying) {
-                        _player.update {
-                            it.copy(positionMs = c.currentPosition.coerceAtLeast(0), bufferedMs = c.bufferedPosition)
-                        }
-                    }
-                }
-                delay(120)
+                // 进度单独一个流：只有播放页订阅，其他页面不会因为进度每 0.2 秒重组一次
+                controller?.let { c -> if (c.isPlaying) _position.value = c.currentPosition.coerceAtLeast(0) }
+                delay(200)
             }
         }
     }
@@ -163,8 +160,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             // 服务是新启动的（队列为空）：恢复上次的队列和进度，但不自动播放
             if (c.mediaItemCount == 0) {
                 g.queueStore.load()?.let { snap ->
+                    // 只恢复队列和进度，不 prepare：等用户按播放再加载（启动时不联网取地址，也不会冒出错误提示）
                     c.setMediaItems(snap.songs.map { it.toMediaItem() }, snap.index, snap.positionMs)
-                    c.prepare()
                 }
             }
             syncQueue()
@@ -298,7 +295,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun seekTo(positionMs: Long) {
         controller?.seekTo(positionMs)
-        _player.update { it.copy(positionMs = positionMs) }
+        _position.value = positionMs
     }
 
     fun toggleShuffle() {
@@ -389,7 +386,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** 把正在显示的这一句对齐到当前播放位置（点“正在演唱的那一句”自动对齐）。 */
     fun alignLyricLine(line: LyricLine) {
         val song = _player.value.song ?: return
-        val v = line.timeMs - _player.value.positionMs
+        val v = line.timeMs - _position.value
         _lyricOffset.value = v
         g.lyrics.setOffsetMs(song, v)
         _messages.tryEmit("歌词已对齐（${if (v >= 0) "提前" else "延后"} ${kotlin.math.abs(v) / 1000.0} 秒）")
@@ -543,14 +540,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val song = c.currentMediaItem?.let(Song::fromMediaItem)
         val duration = c.duration.takeIf { it != C.TIME_UNSET }?.coerceAtLeast(0) ?: song?.durationMs ?: 0L
 
+        _position.value = c.currentPosition.coerceAtLeast(0)
         _player.value = PlayerUiState(
             connected = true,
             song = song,
             isPlaying = c.isPlaying,
             isBuffering = c.playbackState == Player.STATE_BUFFERING,
-            positionMs = c.currentPosition.coerceAtLeast(0),
             durationMs = duration,
-            bufferedMs = c.bufferedPosition,
             shuffle = c.shuffleModeEnabled,
             repeatMode = c.repeatMode,
             hasNext = c.hasNextMediaItem(),
