@@ -83,7 +83,7 @@ fun SearchContent(
     val source by cloud.searchSource.collectAsStateWithLifecycle()
     val results by cloud.searchResults.collectAsStateWithLifecycle()
 
-    Column(Modifier.fillMaxSize().padding(contentPadding)) {
+    Column(Modifier.fillMaxSize().padding(top = contentPadding.calculateTopPadding())) {
         OutlinedTextField(
             value = query,
             onValueChange = cloud::setSearchQuery,
@@ -104,7 +104,10 @@ fun SearchContent(
             Load.Idle -> CenterMessage(Modifier.fillMaxSize(), "输入关键词后按搜索")
             Load.Loading -> LoadingBox()
             is Load.Failed -> CenterMessage(Modifier.fillMaxSize(), "搜索失败", r.message, "重试", cloud::search)
-            is Load.Done -> if (r.value.isEmpty()) CenterMessage(Modifier.fillMaxSize(), "没有找到相关歌曲") else LazyColumn(Modifier.fillMaxSize()) {
+            is Load.Done -> if (r.value.isEmpty()) CenterMessage(Modifier.fillMaxSize(), "没有找到相关歌曲") else LazyColumn(
+                Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding()),
+            ) {
                 itemsIndexed(r.value, key = { _, s -> s.key }) { i, s ->
                     SongRow(s, s.key == currentMediaId, { onPlay(r.value, i) }, actions)
                 }
@@ -271,19 +274,16 @@ private fun CookieDialog(cloud: CloudViewModel, onDismiss: () -> Unit, onDone: (
     )
 }
 
-// ---------------- 我的 ----------------
+// ---------------- 设置 ----------------
 
 @Composable
-fun MeContent(
+fun SettingsContent(
     cloud: CloudViewModel,
     settings: Settings,
     contentPadding: PaddingValues,
     onLogin: (SongSource) -> Unit,
-    onOpenPlaylist: (CloudPlaylist) -> Unit,
     onRescan: () -> Unit,
     onClearCache: () -> Unit,
-    onOpenStats: () -> Unit,
-    onOpenEffects: () -> Unit,
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val lrcFolder = remember { context.graph.lrcFolder }
@@ -300,7 +300,6 @@ fun MeContent(
     }
     val ne by cloud.neteaseAccount.collectAsStateWithLifecycle()
     val qqAcc by cloud.qqAccount.collectAsStateWithLifecycle()
-    val home by cloud.home.collectAsStateWithLifecycle()
     val onlineLyrics by settings.onlineLyrics.flow.collectAsStateWithLifecycle()
     val neQuality by settings.neteaseQuality.flow.collectAsStateWithLifecycle()
     val qqQuality by settings.qqQuality.flow.collectAsStateWithLifecycle()
@@ -322,15 +321,6 @@ fun MeContent(
                 onLogin = { onLogin(SongSource.QQ) }, onLogout = { cloud.logout(SongSource.QQ) },
             )
         }
-        val liked = listOfNotNull(
-            (home.neteasePlaylists as? Load.Done)?.value?.firstOrNull { it.isLiked },
-            (home.qqPlaylists as? Load.Done)?.value?.firstOrNull { it.isLiked },
-        )
-        if (liked.isNotEmpty()) {
-            item { SectionTitle("我喜欢") }
-            liked.forEach { p -> item(key = "liked:${p.source.key}") { PlaylistRow(p) { onOpenPlaylist(p) } } }
-        }
-
         item { SectionTitle("播放") }
         item {
             ListItem(
@@ -386,21 +376,6 @@ fun MeContent(
             )
         }
 
-        item { SectionTitle("音效与统计") }
-        item {
-            ListItem(
-                headlineContent = { Text("均衡器与音效") },
-                supportingContent = { Text("5 段均衡器、AutoEq 耳机补偿、信号路径") },
-                modifier = Modifier.clickable(onClick = onOpenEffects),
-            )
-        }
-        item {
-            ListItem(
-                headlineContent = { Text("听歌统计") },
-                supportingContent = { Text("收听时长、最常听的歌曲和歌手（只保存在本机）") },
-                modifier = Modifier.clickable(onClick = onOpenStats),
-            )
-        }
         item { HorizontalDivider(Modifier.padding(vertical = 8.dp)) }
         item {
             Text(

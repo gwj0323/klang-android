@@ -60,15 +60,6 @@ fun HomeContent(
     onLogin: (SongSource) -> Unit,
 ) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding) {
-        item {
-            Text(
-                text = greeting(),
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 8.dp),
-            )
-        }
-
         if (!neteaseLoggedIn && !qqLoggedIn) {
             item {
                 Card(Modifier.fillMaxWidth().padding(16.dp)) {
@@ -253,7 +244,7 @@ fun EmptyHint(text: String) {
     )
 }
 
-private fun greeting(): String = when (Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) {
+fun greeting(): String = when (Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) {
     in 5..10 -> "早上好"
     in 11..13 -> "中午好"
     in 14..17 -> "下午好"

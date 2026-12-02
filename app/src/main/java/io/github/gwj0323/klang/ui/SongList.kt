@@ -1,5 +1,11 @@
 package io.github.gwj0323.klang.ui
 
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.height
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,8 +29,6 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.QueuePlayNext
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -69,7 +73,7 @@ fun SongRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .combinedClickable(onClick = onClick, onLongClick = if (actions != null) ({ menu = true }) else null)
             .padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -115,59 +119,54 @@ fun SongRow(
             )
         }
         if (actions != null) {
-            Box {
-                IconButton(onClick = { menu = true }) {
-                    Icon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.action_more))
-                }
-                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.play_next)) },
-                        leadingIcon = { Icon(Icons.Default.QueuePlayNext, null) },
-                        onClick = {
-                            menu = false
-                            actions.onPlayNext(song)
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.add_to_queue)) },
-                        leadingIcon = { Icon(Icons.AutoMirrored.Filled.QueueMusic, null) },
-                        onClick = {
-                            menu = false
-                            actions.onAddToQueue(song)
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text("添加到歌单…") },
-                        leadingIcon = { Icon(Icons.AutoMirrored.Filled.PlaylistAdd, null) },
-                        onClick = {
-                            menu = false
-                            actions.onAddToPlaylist(song)
-                        },
-                    )
-                    val fav = actions.isFavorite(song)
-                    DropdownMenuItem(
-                        text = { Text(if (fav) "取消收藏" else "收藏") },
-                        leadingIcon = { Icon(if (fav) Icons.Default.Favorite else Icons.Default.FavoriteBorder, null) },
-                        onClick = {
-                            menu = false
-                            actions.onToggleFavorite(song)
-                        },
-                    )
-                    actions.onRemove?.let { remove ->
-                        DropdownMenuItem(
-                            text = { Text("从歌单移除") },
-                            leadingIcon = { Icon(Icons.Default.Delete, null) },
-                            onClick = {
-                                menu = false
-                                remove(song)
-                            },
-                        )
-                    }
-                }
+            IconButton(onClick = { menu = true }) {
+                Icon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.action_more), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         } else {
             Spacer(Modifier.width(12.dp))
         }
+    }
+    if (menu && actions != null) SongActionSheet(song, actions) { menu = false }
+}
+
+/** 一首歌的操作面板（长按歌曲或点“更多”时从底部弹出）。 */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SongActionSheet(song: Song, actions: SongActions, onDismiss: () -> Unit) {
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            SongArtwork(song, RoundedCornerShape(10.dp), Modifier.size(56.dp))
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text(song.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(
+                    listOf(song.artist.ifEmpty { "未知歌手" }, song.album).filter { it.isNotEmpty() }.joinToString(" · "),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        HorizontalDivider(Modifier.padding(top = 12.dp, bottom = 4.dp))
+        @Composable
+        fun item(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, action: () -> Unit) {
+            ListItem(
+                headlineContent = { Text(label) },
+                leadingContent = { Icon(icon, null) },
+                modifier = Modifier.clickable {
+                    onDismiss()
+                    action()
+                },
+            )
+        }
+        item(Icons.Default.QueuePlayNext, stringResource(R.string.play_next)) { actions.onPlayNext(song) }
+        item(Icons.AutoMirrored.Filled.QueueMusic, stringResource(R.string.add_to_queue)) { actions.onAddToQueue(song) }
+        item(Icons.AutoMirrored.Filled.PlaylistAdd, "添加到歌单") { actions.onAddToPlaylist(song) }
+        val fav = actions.isFavorite(song)
+        item(if (fav) Icons.Default.Favorite else Icons.Default.FavoriteBorder, if (fav) "取消收藏" else "收藏") { actions.onToggleFavorite(song) }
+        actions.onRemove?.let { remove -> item(Icons.Default.Delete, "从歌单移除") { remove(song) } }
+        Spacer(Modifier.height(24.dp))
     }
 }
 

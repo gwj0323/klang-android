@@ -437,6 +437,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private val _recent = MutableStateFlow<List<Song>>(emptyList())
+    val recent: StateFlow<List<Song>> = _recent.asStateFlow()
+
+    /** 最近播放：按收听记录倒序去重，最多 200 首。 */
+    fun loadRecent() {
+        viewModelScope.launch {
+            _recent.value = g.history.all().asReversed().map { it.song }.distinctBy { it.key }.take(200)
+        }
+    }
+
     fun clearHistory() {
         viewModelScope.launch {
             g.history.clear()

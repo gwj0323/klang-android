@@ -1,0 +1,270 @@
+package io.github.gwj0323.klang.ui
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.kyant.backdrop.backdrops.LayerBackdrop
+import com.kyant.backdrop.drawBackdrop
+import com.kyant.backdrop.effects.blur
+import com.kyant.backdrop.effects.lens
+import com.kyant.backdrop.effects.vibrancy
+import io.github.gwj0323.klang.PlayerUiState
+import kotlinx.coroutines.launch
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+/** 页面内容的“背景层”：悬浮的玻璃控件从这里取像，做折射和模糊。 */
+val LocalBackdrop = staticCompositionLocalOf<LayerBackdrop?> { null }
+
+/**
+ * 液态玻璃表面：对身后的内容做 vibrancy（提饱和）+ 模糊 + 透镜折射（Android 13+），
+ * 再叠一层很淡的底色和高光。没有 backdrop 时退化为半透明底色。
+ */
+@Composable
+fun Modifier.liquidGlass(shape: Shape, strong: Boolean = true): Modifier {
+    val backdrop = LocalBackdrop.current
+    val dark = isSystemInDarkTheme()
+    val tint = if (dark) Color(0xFF1C1C1E).copy(alpha = 0.42f) else Color.White.copy(alpha = 0.38f)
+    if (backdrop == null) return this.clip(shape).background(tint.copy(alpha = 0.85f))
+    return this.drawBackdrop(
+        backdrop = backdrop,
+        shape = { shape },
+        effects = {
+            vibrancy()
+            blur(if (strong) 6.dp.toPx() else 3.dp.toPx())
+            lens(refractionHeight = 18.dp.toPx(), refractionAmount = (if (strong) 36 else 24).dp.toPx(), chromaticAberration = true)
+        },
+        onDrawSurface = { drawRect(tint) },
+    )
+}
+
+@Composable
+fun ProvideBackdrop(backdrop: LayerBackdrop, content: @Composable () -> Unit) {
+    CompositionLocalProvider(LocalBackdrop provides backdrop, content = content)
+}
+
+data class TabItem(val label: String, val icon: ImageVector)
+
+/**
+ * 悬浮玻璃标签栏（iOS 风格）：整条胶囊是液态玻璃，选中项下面有一块亮一些的玻璃“滑块”，
+ * 切换时用弹簧动画滑过去；按下时整条略微放大，松手回弹。
+ */
+@Composable
+fun GlassTabBar(
+    items: List<TabItem>,
+    selected: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(if (pressed) 1.04f else 1f, spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMediumLow), label = "bar-scale")
+    val position by animateFloatAsState(
+        targetValue = selected.coerceAtLeast(0).toFloat(),
+        animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow),
+        label = "pill",
+    )
+    val shape = RoundedCornerShape(50)
+    val dark = isSystemInDarkTheme()
+    val content = MaterialTheme.colorScheme.onSurface
+    val accent = MaterialTheme.colorScheme.primary
+
+    BoxWithConstraints(
+        modifier
+            .height(64.dp)
+            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .liquidGlass(shape),
+    ) {
+        val itemWidth = maxWidth / items.size
+        val density = LocalDensity.current
+        // 选中项的玻璃滑块
+        if (selected >= 0) {
+            Box(
+                Modifier
+                    .offset { IntOffset(with(density) { (itemWidth * position).roundToPx() }, 0) }
+                    .width(itemWidth)
+                    .fillMaxHeight()
+                    .padding(5.dp)
+                    .clip(shape)
+                    .liquidGlass(shape, strong = false)
+                    .background(accent.copy(alpha = if (dark) 0.22f else 0.14f)),
+            )
+        }
+        Row(Modifier.fillMaxSize()) {
+            items.forEachIndexed { i, item ->
+                val isSel = i == selected
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clickable(interactionSource = interaction, indication = null) { onSelect(i) },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
+                ) {
+                    Icon(item.icon, item.label, tint = if (isSel) accent else content.copy(alpha = 0.75f), modifier = Modifier.size(24.dp))
+                    Text(
+                        item.label,
+                        fontSize = 11.sp,
+                        fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (isSel) accent else content.copy(alpha = 0.75f),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** 标签栏旁边单独的圆形玻璃搜索按钮（iOS 26/27 的样式）。 */
+@Composable
+fun GlassCircleButton(icon: ImageVector, description: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(if (pressed) 1.08f else 1f, spring(dampingRatio = 0.5f), label = "btn-scale")
+    Box(
+        modifier
+            .size(64.dp)
+            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .liquidGlass(CircleShape)
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            icon,
+            description,
+            tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f),
+            modifier = Modifier.size(26.dp),
+        )
+    }
+}
+
+/**
+ * 悬浮玻璃迷你播放器：点击或上滑打开播放页，左右滑动切歌（跟手位移，松手回弹）。
+ */
+@Composable
+fun GlassMiniPlayer(
+    state: PlayerUiState,
+    onOpen: () -> Unit,
+    onTogglePlay: () -> Unit,
+    onNext: () -> Unit,
+    onPrevious: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val song = state.song ?: return
+    val scope = rememberCoroutineScope()
+    val dragX = remember { Animatable(0f) }
+    val shape = RoundedCornerShape(50)
+    val threshold = with(LocalDensity.current) { 72.dp.toPx() }
+
+    Box(
+        modifier
+            .height(60.dp)
+            .liquidGlass(shape)
+            .pointerInput(song.key) {
+                var totalY = 0f
+                detectDragGestures(
+                    onDragStart = { totalY = 0f },
+                    onDragEnd = {
+                        scope.launch {
+                            when {
+                                totalY < -threshold * 0.6f -> onOpen()
+                                dragX.value <= -threshold -> onNext()
+                                dragX.value >= threshold -> onPrevious()
+                            }
+                            dragX.animateTo(0f, spring(dampingRatio = 0.6f))
+                        }
+                    },
+                    onDragCancel = { scope.launch { dragX.animateTo(0f) } },
+                ) { change, amount ->
+                    change.consume()
+                    totalY += amount.y
+                    if (abs(amount.x) > abs(amount.y)) scope.launch { dragX.snapTo(dragX.value + amount.x) }
+                }
+            }
+            .clickable(onClick = onOpen),
+    ) {
+        Row(
+            Modifier
+                .fillMaxSize()
+                .offset { IntOffset((dragX.value * 0.5f).roundToInt(), 0) }
+                .padding(start = 8.dp, end = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            SongArtwork(song, CircleShape, Modifier.size(44.dp))
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(song.title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    song.artist.ifEmpty { "未知歌手" },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Box(Modifier.size(44.dp).clip(CircleShape).clickable(onClick = onTogglePlay), contentAlignment = Alignment.Center) {
+                if (state.isBuffering && !state.isPlaying) {
+                    CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
+                } else {
+                    Icon(if (state.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, if (state.isPlaying) "暂停" else "播放", modifier = Modifier.size(28.dp))
+                }
+            }
+            Box(Modifier.size(44.dp).clip(CircleShape).clickable(enabled = state.hasNext, onClick = onNext), contentAlignment = Alignment.Center) {
+                Icon(Icons.Default.SkipNext, "下一首", modifier = Modifier.size(26.dp), tint = MaterialTheme.colorScheme.onSurface.copy(alpha = if (state.hasNext) 1f else 0.4f))
+            }
+        }
+    }
+}
+
+/** 悬浮底栏占用的高度（内容区底部要留出这么多，才能滚到最后一行）。 */
+fun dockHeight(hasMiniPlayer: Boolean) = if (hasMiniPlayer) (60 + 10 + 64 + 12).dp else (64 + 12).dp

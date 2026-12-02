@@ -11,6 +11,7 @@ okhttp = "5.4.0"
 coil = "3.6.2"
 zxing = "3.5.3"
 palette = "1.0.0"
+backdrop = "2.0.1"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -32,8 +33,9 @@ coil-compose = { group = "io.coil-kt.coil3", name = "coil-compose", version.ref 
 coil-network-okhttp = { group = "io.coil-kt.coil3", name = "coil-network-okhttp", version.ref = "coil" }
 zxing-core = { group = "com.google.zxing", name = "core", version.ref = "zxing" }
 androidx-palette = { group = "androidx.palette", name = "palette-ktx", version.ref = "palette" }
+kyant-backdrop = { group = "io.github.kyant0", name = "backdrop", version.ref = "backdrop" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
-# AGP 9 自带 Kotlin 编译支持，不再单独应用 org.jetbrains.kotlin.android；Compose 编译器插件仍需要
+# AGP 9 è‡ªå¸¦ Kotlin ç¼–è¯‘æ”¯æŒï¼Œä¸å†å•ç‹¬åº”ç”¨ org.jetbrains.kotlin.androidï¼›Compose ç¼–è¯‘å™¨æ’ä»¶ä»éœ€è¦
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }

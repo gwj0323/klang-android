@@ -1,5 +1,9 @@
 package io.github.gwj0323.klang.ui
 
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -94,16 +98,42 @@ fun NowPlayingScreen(vm: MainViewModel, onCollapse: () -> Unit) {
 
     val isLiked = song?.source == SongSource.NETEASE && liked?.contains(song.id) == true
 
+    // 下拉关闭：在顶栏和封面页上往下拖，页面跟手下移；松手超过 1/5 屏高就收起，否则弹回
+    val dragY = remember { androidx.compose.animation.core.Animatable(0f) }
+    val dismissPx = with(androidx.compose.ui.platform.LocalDensity.current) { 160.dp.toPx() }
+    val dragToDismiss = Modifier.pointerInput(Unit) {
+        detectVerticalDragGestures(
+            onDragEnd = {
+                scope.launch {
+                    if (dragY.value > dismissPx) {
+                        onCollapse()
+                        kotlinx.coroutines.delay(400)
+                        dragY.snapTo(0f)
+                    } else dragY.animateTo(0f, androidx.compose.animation.core.spring(dampingRatio = 0.7f))
+                }
+            },
+            onDragCancel = { scope.launch { dragY.animateTo(0f) } },
+        ) { change, dy ->
+            change.consume()
+            scope.launch { dragY.snapTo((dragY.value + dy).coerceAtLeast(0f)) }
+        }
+    }
+
     Box(
         Modifier
             .fillMaxSize()
+            .offset { androidx.compose.ui.unit.IntOffset(0, dragY.value.toInt()) }
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
     ) {
         FluidBackground(palette, state.isPlaying)
 
         Column(Modifier.fillMaxSize().systemBarsPadding()) {
             // 顶栏
-            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            // 顶部的小横条：提示可以下拉关闭
+            Box(Modifier.fillMaxWidth().then(dragToDismiss).padding(top = 6.dp), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(width = 36.dp, height = 5.dp).background(Color.White.copy(alpha = 0.45f), RoundedCornerShape(50)))
+            }
+            Row(Modifier.fillMaxWidth().then(dragToDismiss).padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onCollapse) { Icon(Icons.Default.KeyboardArrowDown, "收起", tint = Color.White) }
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
@@ -166,7 +196,7 @@ fun NowPlayingScreen(vm: MainViewModel, onCollapse: () -> Unit) {
 
             HorizontalPager(state = pager, modifier = Modifier.weight(1f).fillMaxWidth()) { page ->
                 if (page == 0) {
-                    Column(Modifier.fillMaxSize().padding(horizontal = 32.dp), verticalArrangement = Arrangement.Center) {
+                    Column(Modifier.fillMaxSize().then(dragToDismiss).padding(horizontal = 32.dp), verticalArrangement = Arrangement.Center) {
                         SongArtwork(
                             song,
                             RoundedCornerShape(20.dp),

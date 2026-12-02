@@ -4,9 +4,15 @@ Klang 的安卓原生版本：Kotlin + Jetpack Compose + Media3。与 Windows �
 
 本仓库从 klang 仓库的 `android/` 目录拆出，保留了提交历史。许可证与 Windows 版相同（GPL-3.0）。
 
-界面与交互参考了 [rinchao0721/Melodia](https://github.com/rinchao0721/Melodia)（MIT）。
+界面与交互参考了 [rinchao0721/Melodia](https://github.com/rinchao0721/Melodia)（MIT）；液态玻璃效果使用 [Kyant0/AndroidLiquidGlass](https://github.com/Kyant0/AndroidLiquidGlass) 的 backdrop 库（Apache-2.0）。
 
 ## 已实现
+
+### 界面
+- 悬浮液态玻璃底栏（iOS 风格）：标签栏 + 独立的圆形搜索按钮，内容在玻璃下方滚动，带折射和高光（Android 13+；更低版本为毛玻璃 / 半透明）
+- 悬浮迷你播放器：点击或上滑打开播放页，左右滑动切歌；播放页下拉关闭
+- 一级页面 iOS 风格大标题，首页下拉刷新；长按歌曲弹出操作面板
+- “我的”：账号卡片、常用入口（我喜欢 / 最近播放 / 本地音乐 / 收藏 / 统计 / 音效）、全部歌单；设置在右上角齿轮里
 
 ### 云端音乐
 - 网易云音乐：扫码 / Cookie 登录；每日推荐、私人 FM（含“不喜欢”）、我的歌单、我喜欢的音乐；红心；热门评论；搜索
