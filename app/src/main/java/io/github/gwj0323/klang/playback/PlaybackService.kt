@@ -1,7 +1,11 @@
 package io.github.gwj0323.klang.playback
 
 import android.app.PendingIntent
+import android.content.Context
 import android.content.Intent
+import androidx.media3.exoplayer.DefaultRenderersFactory
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -42,7 +46,14 @@ class PlaybackService : MediaSessionService() {
         // content:// 等本地地址由 DefaultDataSource 直接处理，其余（klang://）走缓存层
         val dataSource = DefaultDataSource.Factory(this, cached)
 
-        val player = ExoPlayer.Builder(this)
+        // 音效链接在音频输出前（关闭时原样拷贝）
+        val dspProcessor = DspAudioProcessor(g.dsp)
+        val renderers = object : DefaultRenderersFactory(this) {
+            override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): AudioSink =
+                DefaultAudioSink.Builder(context).setAudioProcessors(arrayOf(dspProcessor)).build()
+        }
+
+        val player = ExoPlayer.Builder(this, renderers)
             .setMediaSourceFactory(DefaultMediaSourceFactory(dataSource))
             .setAudioAttributes(
                 AudioAttributes.Builder()
@@ -66,7 +77,11 @@ class PlaybackService : MediaSessionService() {
             .setSessionActivity(sessionActivity)
             .setCallback(SessionCallback())
             .build()
+        recorder = SessionRecorder(g, player).also { it.start() }
+        player.addAnalyticsListener(SignalPathListener(this, g.dsp))
     }
+
+    private var recorder: SessionRecorder? = null
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
 
@@ -77,6 +92,8 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        recorder?.stop()
+        recorder = null
         session?.run {
             player.release()
             release()
@@ -93,6 +110,21 @@ class PlaybackService : MediaSessionService() {
             mediaItems: MutableList<MediaItem>,
         ): ListenableFuture<MutableList<MediaItem>> =
             Futures.immediateFuture(mediaItems.map(::resolveItem).toMutableList())
+
+        /** 系统（蓝牙耳机、通知栏的“继续播放”）要求恢复播放时，用上次保存的队列和进度。 */
+        override fun onPlaybackResumption(
+            mediaSession: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            isForPlayback: Boolean,
+        ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
+            val snap = graph.queueStore.loadBlocking()
+                ?: return Futures.immediateFailedFuture(UnsupportedOperationException("没有可恢复的播放队列"))
+            return Futures.immediateFuture(
+                MediaSession.MediaItemsWithStartPosition(
+                    snap.songs.map { resolveItem(it.toMediaItem()) }, snap.index, snap.positionMs,
+                )
+            )
+        }
     }
 
     private fun resolveItem(item: MediaItem): MediaItem {

@@ -63,6 +63,7 @@ import io.github.gwj0323.klang.Load
 import io.github.gwj0323.klang.cloud.QrState
 import io.github.gwj0323.klang.cloud.Quality
 import io.github.gwj0323.klang.core.Settings
+import io.github.gwj0323.klang.graph
 import io.github.gwj0323.klang.model.CloudPlaylist
 import io.github.gwj0323.klang.model.Song
 import io.github.gwj0323.klang.model.SongSource
@@ -281,7 +282,22 @@ fun MeContent(
     onOpenPlaylist: (CloudPlaylist) -> Unit,
     onRescan: () -> Unit,
     onClearCache: () -> Unit,
+    onOpenStats: () -> Unit,
+    onOpenEffects: () -> Unit,
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val lrcFolder = remember { context.graph.lrcFolder }
+    val lrcTree by lrcFolder.treeUri.collectAsStateWithLifecycle()
+    val pickTree = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocumentTree(),
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            lrcFolder.setTree(uri)
+        }
+    }
     val ne by cloud.neteaseAccount.collectAsStateWithLifecycle()
     val qqAcc by cloud.qqAccount.collectAsStateWithLifecycle()
     val home by cloud.home.collectAsStateWithLifecycle()
@@ -354,6 +370,36 @@ fun MeContent(
         }
         item {
             ListItem(headlineContent = { Text("重新扫描本地音乐") }, modifier = Modifier.clickable(onClick = onRescan))
+        }
+        item {
+            ListItem(
+                headlineContent = { Text("本地歌词文件夹") },
+                supportingContent = {
+                    Text(
+                        lrcTree?.let { android.net.Uri.decode(it.lastPathSegment.orEmpty()).substringAfter(':') }
+                            ?.let { "已选择：$it（按文件名匹配 .lrc，优先于联网歌词）" }
+                            ?: "选择存放 .lrc 的文件夹（系统限制，需要授权一次）",
+                    )
+                },
+                trailingContent = if (lrcTree != null) ({ TextButton(onClick = { lrcFolder.setTree(null) }) { Text("移除") } }) else null,
+                modifier = Modifier.clickable { pickTree.launch(null) },
+            )
+        }
+
+        item { SectionTitle("音效与统计") }
+        item {
+            ListItem(
+                headlineContent = { Text("均衡器与音效") },
+                supportingContent = { Text("5 段均衡器、AutoEq 耳机补偿、信号路径") },
+                modifier = Modifier.clickable(onClick = onOpenEffects),
+            )
+        }
+        item {
+            ListItem(
+                headlineContent = { Text("听歌统计") },
+                supportingContent = { Text("收听时长、最常听的歌曲和歌手（只保存在本机）") },
+                modifier = Modifier.clickable(onClick = onOpenStats),
+            )
         }
         item { HorizontalDivider(Modifier.padding(vertical = 8.dp)) }
         item {

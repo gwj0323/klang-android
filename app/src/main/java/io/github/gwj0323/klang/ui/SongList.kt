@@ -14,6 +14,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
+import androidx.compose.material.icons.automirrored.filled.QueueMusic
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.QueuePlayNext
@@ -45,6 +49,11 @@ import io.github.gwj0323.klang.model.SongSource
 data class SongActions(
     val onPlayNext: (Song) -> Unit,
     val onAddToQueue: (Song) -> Unit,
+    val onAddToPlaylist: (Song) -> Unit,
+    val isFavorite: (Song) -> Boolean,
+    val onToggleFavorite: (Song) -> Unit,
+    /** 在歌单详情里：从这个歌单移除。 */
+    val onRemove: ((Song) -> Unit)? = null,
 )
 
 @Composable
@@ -121,12 +130,39 @@ fun SongRow(
                     )
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.add_to_queue)) },
-                        leadingIcon = { Icon(Icons.AutoMirrored.Filled.PlaylistAdd, null) },
+                        leadingIcon = { Icon(Icons.AutoMirrored.Filled.QueueMusic, null) },
                         onClick = {
                             menu = false
                             actions.onAddToQueue(song)
                         },
                     )
+                    DropdownMenuItem(
+                        text = { Text("添加到歌单…") },
+                        leadingIcon = { Icon(Icons.AutoMirrored.Filled.PlaylistAdd, null) },
+                        onClick = {
+                            menu = false
+                            actions.onAddToPlaylist(song)
+                        },
+                    )
+                    val fav = actions.isFavorite(song)
+                    DropdownMenuItem(
+                        text = { Text(if (fav) "取消收藏" else "收藏") },
+                        leadingIcon = { Icon(if (fav) Icons.Default.Favorite else Icons.Default.FavoriteBorder, null) },
+                        onClick = {
+                            menu = false
+                            actions.onToggleFavorite(song)
+                        },
+                    )
+                    actions.onRemove?.let { remove ->
+                        DropdownMenuItem(
+                            text = { Text("从歌单移除") },
+                            leadingIcon = { Icon(Icons.Default.Delete, null) },
+                            onClick = {
+                                menu = false
+                                remove(song)
+                            },
+                        )
+                    }
                 }
             }
         } else {

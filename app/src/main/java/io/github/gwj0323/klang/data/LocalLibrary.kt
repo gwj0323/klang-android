@@ -27,6 +27,8 @@ class LocalLibrary(private val context: Context) {
             MediaStore.Audio.Media.DURATION,
             MediaStore.Audio.Media.MIME_TYPE,
             MediaStore.Audio.Media.DISPLAY_NAME,
+            MediaStore.Audio.Media.DATE_ADDED,
+            MediaStore.Audio.Media.RELATIVE_PATH,
         )
         // 只要“音乐”，并跳过几秒长的提示音
         val selection = "${MediaStore.Audio.Media.IS_MUSIC} != 0 AND ${MediaStore.Audio.Media.DURATION} >= ?"
@@ -42,11 +44,14 @@ class LocalLibrary(private val context: Context) {
             val durationCol = c.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
             val mimeCol = c.getColumnIndexOrThrow(MediaStore.Audio.Media.MIME_TYPE)
             val nameCol = c.getColumnIndexOrThrow(MediaStore.Audio.Media.DISPLAY_NAME)
+            val addedCol = c.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_ADDED)
+            val pathCol = c.getColumnIndexOrThrow(MediaStore.Audio.Media.RELATIVE_PATH)
 
             while (c.moveToNext()) {
                 val id = c.getLong(idCol)
+                val fileName = c.getString(nameCol)
                 val title = clean(c.getString(titleCol))
-                    .ifEmpty { c.getString(nameCol)?.substringBeforeLast('.').orEmpty() }
+                    .ifEmpty { fileName?.substringBeforeLast('.').orEmpty() }
                 tracks += Song(
                     source = SongSource.LOCAL,
                     id = id.toString(),
@@ -57,6 +62,9 @@ class LocalLibrary(private val context: Context) {
                     albumId = c.getLong(albumIdCol),
                     durationMs = c.getLong(durationCol),
                     mimeType = c.getString(mimeCol),
+                    dateAdded = c.getLong(addedCol),
+                    folder = c.getString(pathCol)?.trimEnd('/'),
+                    fileName = fileName,
                 )
             }
         }

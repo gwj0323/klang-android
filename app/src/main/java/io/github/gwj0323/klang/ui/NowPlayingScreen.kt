@@ -71,6 +71,7 @@ fun NowPlayingScreen(vm: MainViewModel, onCollapse: () -> Unit) {
     val lyrics by vm.lyrics.collectAsStateWithLifecycle()
     val offset by vm.lyricOffset.collectAsStateWithLifecycle()
     val liked by vm.neteaseLiked.collectAsStateWithLifecycle()
+    val favoriteKeys by vm.favoriteKeys.collectAsStateWithLifecycle()
     val fm by vm.fmMode.collectAsStateWithLifecycle()
     val sleepAt by vm.sleepAt.collectAsStateWithLifecycle()
     val showTrans by vm.settings.showTranslation.flow.collectAsStateWithLifecycle()
@@ -89,6 +90,7 @@ fun NowPlayingScreen(vm: MainViewModel, onCollapse: () -> Unit) {
     var sleepDialog by remember { mutableStateOf(false) }
     var speedDialog by remember { mutableStateOf(false) }
     var offsetDialog by remember { mutableStateOf(false) }
+    var qualityDialog by remember { mutableStateOf(false) }
 
     val isLiked = song?.source == SongSource.NETEASE && liked?.contains(song.id) == true
 
@@ -151,6 +153,11 @@ fun NowPlayingScreen(vm: MainViewModel, onCollapse: () -> Unit) {
                         })
                         DropdownMenuItem(text = { Text("睡眠定时") }, onClick = {
                             sleepDialog = true
+                            menu = false
+                        })
+                        if (song?.isLocal == true) DropdownMenuItem(text = { Text("音质分析") }, onClick = {
+                            vm.analyzeCurrent()
+                            qualityDialog = true
                             menu = false
                         })
                     }
@@ -226,6 +233,16 @@ fun NowPlayingScreen(vm: MainViewModel, onCollapse: () -> Unit) {
                         vm.loadComments()
                         commentsSheet = true
                     }) { Icon(Icons.Default.ChatBubbleOutline, "评论", tint = Color.White) }
+                } else if (song != null) {
+                    // 本地 / QQ 歌曲：收藏到本地的“我的收藏”
+                    val fav = song.key in favoriteKeys
+                    IconButton(onClick = { vm.toggleFavorite(song) }) {
+                        Icon(
+                            if (fav) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                            "收藏",
+                            tint = if (fav) Color(0xFFFF5A6E) else Color.White,
+                        )
+                    }
                 }
             }
 
@@ -284,6 +301,76 @@ fun NowPlayingScreen(vm: MainViewModel, onCollapse: () -> Unit) {
     if (sleepDialog) SleepDialog(sleepAt, onPick = vm::setSleepTimer) { sleepDialog = false }
     if (speedDialog) SpeedDialog(state.speed, onPick = vm::setSpeed) { speedDialog = false }
     if (offsetDialog) OffsetDialog(offset, onNudge = vm::nudgeLyricOffset, onReset = vm::resetLyricOffset) { offsetDialog = false }
+    if (qualityDialog) {
+        val q by vm.quality.collectAsStateWithLifecycle()
+        QualityAnalysisDialog(q) { qualityDialog = false }
+    }
+}
+
+@Composable
+private fun QualityAnalysisDialog(load: io.github.gwj0323.klang.Load<io.github.gwj0323.klang.analysis.AuthResult?>, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("音质分析") },
+        text = {
+            when (load) {
+                is io.github.gwj0323.klang.Load.Done -> load.value?.let { r ->
+                    Column {
+                        Text(r.verdictText, style = MaterialTheme.typography.bodyMedium)
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            "${r.mime.substringAfter('/').uppercase()} · ${"%.1f".format(r.sampleRate / 1000.0)} kHz · 标称 ${r.claimedBits} 位",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        SpectrumChart(r.spectrumDb, r.nyquistHz, r.cutoffHz)
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            "平均频谱（0 ~ ${"%.1f".format(r.nyquistHz / 1000)} kHz）。检测是启发式的，请结合频谱自己判断。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                is io.github.gwj0323.klang.Load.Failed -> Text(load.message)
+                else -> Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+                    LoadingBox(Modifier.fillMaxWidth().height(120.dp))
+                    Text("正在解码并分析频谱…", style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("关闭") } },
+    )
+}
+
+@Composable
+private fun SpectrumChart(db: FloatArray, nyquist: Float, cutoff: Float) {
+    val line = MaterialTheme.colorScheme.primary
+    val mark = MaterialTheme.colorScheme.error
+    val grid = MaterialTheme.colorScheme.outlineVariant
+    val top = db.maxOrNull() ?: 0f
+    val floor = top - 110f
+    androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(160.dp)) {
+        // 每 5 kHz 一条竖线
+        var f = 5000f
+        while (f < nyquist) {
+            val x = size.width * f / nyquist
+            drawLine(grid, androidx.compose.ui.geometry.Offset(x, 0f), androidx.compose.ui.geometry.Offset(x, size.height), 1f)
+            f += 5000f
+        }
+        val path = androidx.compose.ui.graphics.Path()
+        db.forEachIndexed { i, v ->
+            val x = size.width * i / (db.size - 1)
+            val y = size.height * (1f - ((v - floor) / (top - floor)).coerceIn(0f, 1f))
+            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+        }
+        drawPath(path, line, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.5f))
+        if (cutoff > 0) {
+            val x = size.width * cutoff / nyquist
+            drawLine(mark, androidx.compose.ui.geometry.Offset(x, 0f), androidx.compose.ui.geometry.Offset(x, size.height), 3f)
+        }
+    }
 }
 
 @Composable

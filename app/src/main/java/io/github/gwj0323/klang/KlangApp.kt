@@ -14,7 +14,11 @@ import io.github.gwj0323.klang.cloud.netease.NeteaseApi
 import io.github.gwj0323.klang.cloud.qq.QQMusicApi
 import io.github.gwj0323.klang.core.SecureStore
 import io.github.gwj0323.klang.core.Settings
+import io.github.gwj0323.klang.data.HistoryStore
 import io.github.gwj0323.klang.data.LocalLibrary
+import io.github.gwj0323.klang.data.LrcFolderIndex
+import io.github.gwj0323.klang.data.PlaylistStore
+import io.github.gwj0323.klang.data.QueueStore
 import io.github.gwj0323.klang.lyrics.LyricsRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -39,7 +43,12 @@ class AppGraph(context: Context) {
     val netease = NeteaseApi(http, secure, settings)
     val qq = QQMusicApi(http, secure, settings)
     val localLibrary = LocalLibrary(context)
+    val playlists = PlaylistStore(context, appScope)
+    val queueStore = QueueStore(context)
+    val history = HistoryStore(context)
+    val lrcFolder = LrcFolderIndex(context)
     val lyrics = LyricsRepository(context, this)
+    val dsp = io.github.gwj0323.klang.dsp.DspController(context)
 
     /** 云端音频缓存（边下边播 + 按最近使用淘汰），对应 Windows 版的 netease_cache / qqmusic_cache。 */
     val audioCache: SimpleCache by lazy {

@@ -29,10 +29,13 @@ class LyricsRepository(context: Context, private val graph: AppGraph) {
     private val misses: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
     suspend fun load(song: Song, allowOnline: Boolean): LyricBundle? = withContext(Dispatchers.IO) {
+        val isCloud = song.source != SongSource.LOCAL
+        // 本地歌曲先看用户授权的歌词文件夹里有没有同名 .lrc（不缓存，改了文件马上生效）
+        if (!isCloud) runCatching { graph.lrcFolder.findBlocking(song) }.getOrNull()
+            ?.takeIf { it.isNotBlank() }?.let { return@withContext LyricBundle(it) }
+
         val file = File(cacheDir, safeName(song.key) + ".json")
         readCache(file)?.let { return@withContext it }
-
-        val isCloud = song.source != SongSource.LOCAL
         if ((!isCloud && !allowOnline) || song.key in misses) return@withContext null
 
         val bundle = try {

@@ -36,9 +36,30 @@ data class Song(
     val mimeType: String? = null,
     /** QQ 音乐的媒体文件 mid（拼音频文件名要用）。 */
     val mediaMid: String? = null,
+    /** 本地：加入媒体库的时间（秒）、所在文件夹（相对路径）、文件名。 */
+    val dateAdded: Long = 0,
+    val folder: String? = null,
+    val fileName: String? = null,
 ) {
     /** 全局唯一键，也是播放队列里的 mediaId。 */
     val key: String get() = "${source.key}:$id"
+
+    /** 存盘用（队列、歌单、历史）。 */
+    fun toJson(): org.json.JSONObject = org.json.JSONObject().apply {
+        put("s", source.key)
+        put("id", id)
+        put("t", title)
+        put("ar", artist)
+        put("al", album)
+        put("d", durationMs)
+        coverUrl?.let { put("c", it) }
+        localUri?.let { put("u", it.toString()) }
+        if (albumId != 0L) put("ai", albumId)
+        mediaMid?.let { put("mm", it) }
+        if (dateAdded != 0L) put("da", dateAdded)
+        folder?.let { put("f", it) }
+        fileName?.let { put("fn", it) }
+    }
 
     val isLocal: Boolean get() = source == SongSource.LOCAL
 
@@ -96,6 +117,27 @@ data class Song(
         const val EXTRA_LOCAL_URI = "klang.local_uri"
         const val EXTRA_ALBUM_ID = "klang.album_id"
         const val EXTRA_MEDIA_MID = "klang.media_mid"
+
+        fun fromJson(o: org.json.JSONObject): Song? {
+            val source = SongSource.of(o.optString("s")) ?: return null
+            val id = o.optString("id").ifEmpty { return null }
+            fun opt(k: String) = if (o.has(k) && !o.isNull(k)) o.optString(k).ifEmpty { null } else null
+            return Song(
+                source = source,
+                id = id,
+                title = o.optString("t"),
+                artist = o.optString("ar"),
+                album = o.optString("al"),
+                durationMs = o.optLong("d"),
+                coverUrl = opt("c"),
+                localUri = opt("u")?.toUri(),
+                albumId = o.optLong("ai"),
+                mediaMid = opt("mm"),
+                dateAdded = o.optLong("da"),
+                folder = opt("f"),
+                fileName = opt("fn"),
+            )
+        }
 
         /** 从播放队列里的 MediaItem 还原歌曲（队列恢复、当前曲目信息都靠它）。 */
         fun fromMediaItem(item: MediaItem): Song? {

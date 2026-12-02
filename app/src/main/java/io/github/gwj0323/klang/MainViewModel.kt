@@ -170,10 +170,42 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 ?: return@launch
             controller = c
             c.addListener(listener)
+            // 服务是新启动的（队列为空）：恢复上次的队列和进度，但不自动播放
+            if (c.mediaItemCount == 0) {
+                g.queueStore.load()?.let { snap ->
+                    c.setMediaItems(snap.songs.map { it.toMediaItem() }, snap.index, snap.positionMs)
+                    c.prepare()
+                }
+            }
             syncQueue()
             sync()
         }
     }
+
+    // ---- 歌单 / 收藏 ----
+
+    val playlists = g.playlists.playlists
+    val favoriteKeys = g.playlists.favoriteKeys
+
+    fun toggleFavorite(song: Song) {
+        val fav = g.playlists.toggleFavorite(song)
+        _messages.tryEmit(if (fav) "已收藏" else "已取消收藏")
+    }
+
+    fun addToPlaylist(playlistId: String, songs: List<Song>) {
+        val n = g.playlists.add(playlistId, songs)
+        val name = g.playlists.playlists.value.firstOrNull { it.id == playlistId }?.name.orEmpty()
+        _messages.tryEmit(if (n > 0) "已添加 $n 首到“$name”" else "歌曲已在“$name”里")
+    }
+
+    fun createPlaylist(name: String, songs: List<Song> = emptyList()) {
+        val id = g.playlists.create(name)
+        if (songs.isNotEmpty()) addToPlaylist(id, songs)
+    }
+
+    fun renamePlaylist(id: String, name: String) = g.playlists.rename(id, name)
+    fun deletePlaylist(id: String) = g.playlists.delete(id)
+    fun removeFromPlaylist(id: String, song: Song) = g.playlists.remove(id, song.key)
 
     // ---- 曲库 ----
 
@@ -393,6 +425,50 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
         viewModelScope.launch {
             _comments.value = runCatching { g.netease.hotComments(song.id) }.getOrNull() ?: (emptyList<Comment>() to 0L)
+        }
+    }
+
+    // ---- 音效 / 统计 / 音质分析 ----
+
+    val dsp = g.dsp
+
+    private val _report = MutableStateFlow<io.github.gwj0323.klang.analysis.ListeningReport?>(null)
+    val report: StateFlow<io.github.gwj0323.klang.analysis.ListeningReport?> = _report.asStateFlow()
+
+    /** days = 7 / 30 / 365；0 = 全部。 */
+    fun loadReport(days: Int) {
+        viewModelScope.launch {
+            val all = g.history.all()
+            val to = System.currentTimeMillis() + 1
+            val from = if (days <= 0) 0L else to - days * 86_400_000L
+            _report.value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                io.github.gwj0323.klang.analysis.ListeningReport.build(all, from, to)
+            }
+        }
+    }
+
+    fun clearHistory() {
+        viewModelScope.launch {
+            g.history.clear()
+            _report.value = io.github.gwj0323.klang.analysis.ListeningReport.build(emptyList(), 0, 1)
+        }
+    }
+
+    private val _quality = MutableStateFlow<Load<io.github.gwj0323.klang.analysis.AuthResult?>>(Load.Idle)
+    val quality: StateFlow<Load<io.github.gwj0323.klang.analysis.AuthResult?>> = _quality.asStateFlow()
+    private var qualityJob: Job? = null
+
+    fun analyzeCurrent() {
+        val song = _player.value.song ?: return
+        val uri = song.localUri ?: run {
+            _quality.value = Load.Failed("只能分析本地文件")
+            return
+        }
+        qualityJob?.cancel()
+        _quality.value = Load.Loading
+        qualityJob = viewModelScope.launch {
+            val r = io.github.gwj0323.klang.analysis.QualityAnalyzer.analyze(getApplication(), uri, song.durationMs)
+            _quality.value = if (r == null) Load.Failed("解码失败或歌曲太短") else Load.Done(r)
         }
     }
 
