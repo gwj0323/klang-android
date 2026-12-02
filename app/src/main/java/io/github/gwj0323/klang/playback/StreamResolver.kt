@@ -34,6 +34,9 @@ class StreamResolver(private val graph: AppGraph) : ResolvingDataSource.Resolver
             .build()
     }
 
+    /** 下载用：返回 (真实地址, 请求头)。 */
+    fun resolveForDownload(uri: Uri): Pair<String, Map<String, String>> = resolve(uri).let { it.url to it.headers }
+
     private fun resolve(uri: Uri): Resolved {
         val source = SongSource.of(uri.host) ?: throw IOException("未知来源：$uri")
         val id = uri.lastPathSegment ?: throw IOException("缺少歌曲 ID：$uri")
@@ -61,6 +64,11 @@ class StreamResolver(private val graph: AppGraph) : ResolvingDataSource.Resolver
 
     /** 换了音质：丢掉解析过的地址，下次按新音质重新取。 */
     fun invalidate() = recent.clear()
+
+    /** 某首歌的地址过期 / 失效：只丢掉这一首（key = 来源:ID）。 */
+    fun invalidate(songKey: String) {
+        recent.keys.removeAll { it.startsWith("$songKey@") }
+    }
 
     companion object {
         const val SCHEME = "klang"

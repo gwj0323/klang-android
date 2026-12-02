@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Equalizer
 import androidx.compose.material.icons.filled.Favorite
@@ -64,6 +65,8 @@ fun MeContent(
     onLocalMusic: () -> Unit,
     onStats: () -> Unit,
     onEffects: () -> Unit,
+    downloadCount: Int = 0,
+    onDownloads: () -> Unit = {},
 ) {
     val cloudLists = (neteasePlaylists as? Load.Done)?.value.orEmpty() + (qqPlaylists as? Load.Done)?.value.orEmpty()
     val likedCloud = cloudLists.firstOrNull { it.isLiked && it.source == SongSource.NETEASE } ?: cloudLists.firstOrNull { it.isLiked }
@@ -96,15 +99,21 @@ fun MeContent(
         }
 
         item { GroupHeader("资料库") }
-        item { GroupRow(0, 4, "本地音乐", icon = Icons.Default.LibraryMusic, iconColor = Color(0xFF30A46C), chevron = true, onClick = onLocalMusic) }
+        item { GroupRow(0, 5, "本地音乐", icon = Icons.Default.LibraryMusic, iconColor = Color(0xFF30A46C), chevron = true, onClick = onLocalMusic) }
         item {
             GroupRow(
-                1, 4, "本地收藏", icon = Icons.AutoMirrored.Filled.QueueMusic, iconColor = Color(0xFFF76B15),
+                1, 5, "本地收藏", icon = Icons.AutoMirrored.Filled.QueueMusic, iconColor = Color(0xFFF76B15),
                 value = favorites?.songs?.size?.let { "$it 首" }, chevron = true,
             ) { favorites?.let(onOpenLocalPlaylist) }
         }
-        item { GroupRow(2, 4, "听歌统计", icon = Icons.Default.BarChart, iconColor = Color(0xFF8E4EC6), chevron = true, onClick = onStats) }
-        item { GroupRow(3, 4, "音效与均衡器", icon = Icons.Default.Equalizer, iconColor = Color(0xFF0090FF), chevron = true, onClick = onEffects) }
+        item {
+            GroupRow(
+                2, 5, "下载管理", icon = Icons.Default.Download, iconColor = Color(0xFF12A594),
+                value = downloadCount.takeIf { it > 0 }?.let { "$it 首" }, chevron = true, onClick = onDownloads,
+            )
+        }
+        item { GroupRow(3, 5, "听歌统计", icon = Icons.Default.BarChart, iconColor = Color(0xFF8E4EC6), chevron = true, onClick = onStats) }
+        item { GroupRow(4, 5, "音效与均衡器", icon = Icons.Default.Equalizer, iconColor = Color(0xFF0090FF), chevron = true, onClick = onEffects) }
 
         if (playlistCount > 0) {
             item { GroupHeader("我的歌单 · $playlistCount") }

@@ -219,17 +219,78 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun play(songs: List<Song>, index: Int, shuffle: Boolean = false) {
         val c = controller ?: return
         if (songs.isEmpty()) return
-        _fmMode.value = false
+        // 没版权的歌直接跳过（点的就是它时给个提示）
+        val tapped = songs.getOrNull(index)
+        if (tapped != null && tapped.unavailable) {
+            _messages.tryEmit("这首歌暂无版权，无法播放")
+            return
+        }
+        val playable = songs.filterNot { it.unavailable }
+        if (playable.isEmpty()) return
+        val start = tapped?.let { t -> playable.indexOfFirst { it.key == t.key } }?.takeIf { it >= 0 } ?: 0
+        setFm(false)
         c.shuffleModeEnabled = shuffle
-        c.setMediaItems(songs.map { it.toMediaItem() }, index.coerceIn(0, songs.lastIndex), 0L)
+        c.setMediaItems(playable.map { it.toMediaItem() }, start, 0L)
         c.prepare()
         c.play()
     }
 
     fun shuffleAll(songs: List<Song>) {
-        if (songs.isEmpty()) return
-        play(songs, songs.indices.random(), shuffle = true)
+        val playable = songs.filterNot { it.unavailable }
+        if (playable.isEmpty()) return
+        play(playable, playable.indices.random(), shuffle = true)
     }
+
+    private fun setFm(on: Boolean) {
+        _fmMode.value = on
+        g.fmActive = on
+    }
+
+    // ---- 相似歌曲电台 ----
+
+    /** 以这首歌开一个电台：它本身 + 相似歌曲（网易云相似推荐 / 同歌手热门），播完自动续。 */
+    fun startRadio(song: Song) {
+        if (song.isLocal) {
+            _messages.tryEmit("本地歌曲暂不支持相似推荐")
+            return
+        }
+        viewModelScope.launch {
+            _messages.tryEmit("正在生成“${song.title}”电台…")
+            val more = runCatching {
+                when (song.source) {
+                    SongSource.NETEASE -> g.netease.similarSongs(song.id).ifEmpty { song.artistId?.let { g.netease.artistTopSongs(it) }.orEmpty() }
+                    SongSource.QQ -> song.artistId?.let { g.qq.artistTopSongs(it) }.orEmpty()
+                    SongSource.LOCAL -> emptyList()
+                }
+            }.getOrDefault(emptyList())
+            val list = listOf(song) + more.filter { it.key != song.key && !it.unavailable }.shuffled().take(30)
+            if (list.size == 1) _messages.tryEmit("没找到相似歌曲")
+            play(list, 0)
+        }
+    }
+
+    // ---- 离线下载 ----
+
+    val downloads = g.downloads.items
+    val downloadTasks = g.downloads.tasks
+    val downloadedKeys = g.downloads.keys
+
+    fun download(songs: List<Song>) {
+        val cloud = songs.filter { !it.isLocal }
+        if (cloud.isEmpty()) {
+            _messages.tryEmit("本地歌曲不需要下载")
+            return
+        }
+        val n = g.downloads.enqueue(cloud)
+        _messages.tryEmit(if (n > 0) "已加入下载队列（$n 首）" else "这些歌已下载或正在下载")
+    }
+
+    fun deleteDownload(song: Song) = g.downloads.delete(song.key)
+    fun deleteAllDownloads() = g.downloads.deleteAll()
+    fun cancelDownload(key: String) = g.downloads.cancel(key)
+    fun cancelAllDownloads() = g.downloads.cancelAll()
+    fun retryDownloads() = g.downloads.retryFailed()
+    fun downloadTitle(key: String): String? = g.downloads.songOf(key)?.let { s -> if (s.artist.isEmpty()) s.title else "${s.title} - ${s.artist}" }
 
     fun playNext(song: Song) {
         val c = controller ?: return
@@ -268,7 +329,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             stop()
             clearMediaItems()
         }
-        _fmMode.value = false
+        setFm(false)
     }
 
     fun togglePlay() {
@@ -327,7 +388,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 return@launch
             }
             play(songs, 0)
-            _fmMode.value = true
+            setFm(true)
         }
     }
 
@@ -354,7 +415,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun toggleLike() {
         val song = _player.value.song ?: return
-        if (song.source != SongSource.NETEASE) return
+        if (song.source != SongSource.NETEASE || !g.netease.isLoggedIn) return toggleFavorite(song)
         val liked = g.netease.liked.value?.contains(song.id) == true
         viewModelScope.launch {
             val ok = runCatching { g.netease.setLiked(song.id, !liked) }.getOrDefault(false)

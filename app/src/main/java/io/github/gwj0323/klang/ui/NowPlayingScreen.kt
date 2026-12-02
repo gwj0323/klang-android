@@ -95,7 +95,11 @@ fun NowPlayingScreen(
     onAddToPlaylist: (io.github.gwj0323.klang.model.Song) -> Unit,
     onSearch: (String) -> Unit,
     onOpenEffects: () -> Unit,
+    onArtist: (io.github.gwj0323.klang.model.Song) -> Unit = {},
+    onAlbum: (io.github.gwj0323.klang.model.Song) -> Unit = {},
 ) {
+    val haptic = rememberHaptics()
+    var shareDialog by remember { mutableStateOf(false) }
     val state by vm.player.collectAsStateWithLifecycle()
     val lyrics by vm.lyrics.collectAsStateWithLifecycle()
     val offset by vm.lyricOffset.collectAsStateWithLifecycle()
@@ -253,17 +257,38 @@ fun NowPlayingScreen(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    Text(
-                        listOf(song?.artist?.ifEmpty { "未知歌手" }.orEmpty(), song?.album.orEmpty()).filter { it.isNotEmpty() }.joinToString(" · "),
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = Color.White.copy(alpha = 0.7f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    // 云端歌曲：点歌手名进歌手页，点专辑名进专辑页
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        val cloudSong = song != null && !song.isLocal
+                        Text(
+                            song?.artist?.ifEmpty { "未知歌手" }.orEmpty(),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = Color.White.copy(alpha = 0.75f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false).clickable(enabled = cloudSong && song.artist.isNotBlank()) {
+                                song?.let(onArtist)
+                            },
+                        )
+                        if (!song?.album.isNullOrEmpty()) {
+                            Text(" · ", style = MaterialTheme.typography.bodyLarge, color = Color.White.copy(alpha = 0.5f))
+                            Text(
+                                song.album,
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = Color.White.copy(alpha = 0.6f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false).clickable(enabled = cloudSong && song.cloudAlbumId != null) { onAlbum(song) },
+                            )
+                        }
+                    }
                 }
                 if (song?.source == SongSource.NETEASE) {
                     if (fm) IconButton(onClick = vm::fmTrashCurrent) { Icon(Icons.Default.ThumbDown, "不喜欢", tint = Color.White.copy(alpha = 0.8f)) }
-                    IconButton(onClick = vm::toggleLike) {
+                    IconButton(onClick = {
+                        haptic(HapticKind.Toggle)
+                        vm.toggleLike()
+                    }) {
                         Icon(
                             if (isLiked) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
                             "喜欢",
@@ -277,7 +302,10 @@ fun NowPlayingScreen(
                 } else if (song != null) {
                     // 本地 / QQ 歌曲：收藏到本地的“我的收藏”
                     val fav = song.key in favoriteKeys
-                    IconButton(onClick = { vm.toggleFavorite(song) }) {
+                    IconButton(onClick = {
+                        haptic(HapticKind.Toggle)
+                        vm.toggleFavorite(song)
+                    }) {
                         Icon(
                             if (fav) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
                             "收藏",
@@ -302,7 +330,10 @@ fun NowPlayingScreen(
                 }
                 // 白色圆形播放键：按下缩小回弹，不用水波纹（水波纹是方形的，会在圆外露出阴影）
                 Box(
-                    Modifier.size(72.dp).bouncyClick(onClick = vm::togglePlay).background(Color.White, androidx.compose.foundation.shape.CircleShape),
+                    Modifier.size(72.dp).bouncyClick(onClick = {
+                        haptic(HapticKind.Tap)
+                        vm.togglePlay()
+                    }).background(Color.White, androidx.compose.foundation.shape.CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
                     PlayPauseIcon(state.isPlaying, Color.Black, 40.dp)
@@ -351,7 +382,15 @@ fun NowPlayingScreen(
                 onCollapse()
                 onOpenEffects()
             },
+            onArtist = onArtist,
+            onAlbum = onAlbum,
+            onShareLyric = { shareDialog = true },
         )
+    }
+    if (shareDialog && song != null) {
+        val lines = (lyrics as? io.github.gwj0323.klang.LyricsState.Ready)?.lines.orEmpty()
+        val cur = io.github.gwj0323.klang.lyrics.LrcParser.activeIndex(lines, smoothPos + offset)
+        LyricShareDialog(song, lines, cur, palette) { shareDialog = false }
     }
     if (queueSheet) QueueSheet(vm) { queueSheet = false }
     if (commentsSheet) CommentsSheet(vm) { commentsSheet = false }

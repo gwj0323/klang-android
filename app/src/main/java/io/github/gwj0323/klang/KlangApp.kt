@@ -55,6 +55,13 @@ class AppGraph(context: Context) {
     /** 云端歌曲的播放地址解析（结果短时缓存；换音质时清空）。 */
     val streamResolver by lazy { io.github.gwj0323.klang.playback.StreamResolver(this) }
 
+    /** 私人 FM 模式中（由界面补歌，播放服务的自动续播让路）。 */
+    @Volatile
+    var fmActive = false
+
+    /** 离线下载。 */
+    val downloads by lazy { io.github.gwj0323.klang.data.DownloadStore(context, this) }
+
     /** 播放服务报告的错误（带根本原因），界面订阅后弹提示。 */
     val playbackErrors = kotlinx.coroutines.flow.MutableSharedFlow<String>(extraBufferCapacity = 8)
 
@@ -75,7 +82,9 @@ class KlangApp : Application(), SingletonImageLoader.Factory {
 
     override fun onCreate() {
         super.onCreate()
+        io.github.gwj0323.klang.core.CrashLog.install(this)
         graph = AppGraph(this)
+        graph.downloads // 尽早读取下载索引，播放服务恢复队列时就能用上本地文件
         // 启动后静默校验两个账号（网络失败保留登录态）
         graph.appScope.launch { runCatching { graph.netease.verifyLogin() } }
         graph.appScope.launch { runCatching { graph.qq.verifyLogin() } }

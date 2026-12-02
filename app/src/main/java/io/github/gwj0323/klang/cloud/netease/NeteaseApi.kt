@@ -13,6 +13,10 @@ import io.github.gwj0323.klang.cloud.objects
 import io.github.gwj0323.klang.cloud.str
 import io.github.gwj0323.klang.core.SecureStore
 import io.github.gwj0323.klang.core.Settings
+import io.github.gwj0323.klang.model.Album
+import io.github.gwj0323.klang.model.AlbumPage
+import io.github.gwj0323.klang.model.Artist
+import io.github.gwj0323.klang.model.ArtistPage
 import io.github.gwj0323.klang.model.CloudPlaylist
 import io.github.gwj0323.klang.model.Comment
 import io.github.gwj0323.klang.model.LyricBundle
@@ -68,6 +72,9 @@ class NeteaseApi(
 
     init {
         restoreSession()
+        client.onCookiesChanged = {
+            if (_account.value != null) secure.put(KEY_COOKIES, JSONObject(client.getCookies()).toString())
+        }
     }
 
     // ---------------- 会话 ----------------
@@ -112,8 +119,12 @@ class NeteaseApi(
         val profile = res.obj("profile")
         if (code == 200 && profile != null) {
             applyProfile(profile, res.obj("account"))
-        } else if (isLoggedIn && code in setOf(301, 400, 401, 403)) {
-            logout()
+        } else if (isLoggedIn && code == 301 && profile == null) {
+            // 只有明确的“未登录”(301) 且连续两次才登出；400 / 403 多是风控或临时故障，不能因此丢登录
+            kotlinx.coroutines.delay(1500)
+            val again = runCatching { call("/weapi/w/nuser/account/get") }.getOrNull() ?: return
+            if (again.optInt("code") == 301 && again.obj("profile") == null) logout()
+            else again.obj("profile")?.let { applyProfile(it, again.obj("account")) }
         }
     }
 
@@ -322,14 +333,16 @@ class NeteaseApi(
         if (ids.isEmpty()) return@coroutineScope parseSongs(tracks)
 
         val byId = HashMap<Long, JSONObject>()
+        val privs = HashMap(privileges(res))
         tracks.forEach { t -> t.long("id").takeIf { it != 0L }?.let { byId[it] = t } }
         val missing = ids.filter { it !in byId }
         if (missing.isNotEmpty()) {
             missing.chunked(500).map { batch -> async { trackDetail(batch) } }.awaitAll().forEach { d ->
                 d.arr("songs").objects().forEach { s -> s.long("id").takeIf { it != 0L }?.let { byId[it] = s } }
+                privs.putAll(privileges(d))
             }
         }
-        parseSongs(ids.mapNotNull { byId[it] })
+        parseSongs(ids.mapNotNull { byId[it] }, privs)
     }
 
     private suspend fun trackDetail(ids: List<Long>): JSONObject? {
@@ -349,42 +362,179 @@ class NeteaseApi(
         if (!res.ok()) throw IOException("搜索失败（${res?.optInt("code")}）")
         val songs = res.obj("result").arr("songs").objects()
         if (songs.isEmpty()) return emptyList()
-        // 搜索结果缺少专辑封面，补一次详情
+        // 搜索结果缺少专辑封面和版权信息，补一次详情
+        var privs: Map<Long, JSONObject> = emptyMap()
         runCatching {
             val detail = trackDetail(songs.map { it.long("id") }.filter { it != 0L })
+            privs = privileges(detail)
             val map = detail.arr("songs").objects().associateBy { it.long("id") }
             songs.forEach { s ->
                 map[s.long("id")]?.let { d ->
                     d.obj("al")?.let { s.put("al", it) }
                     d.optJSONArray("ar")?.let { s.put("ar", it) }
                     if (d.has("dt")) s.put("dt", d.optLong("dt"))
+                    if (d.has("fee")) s.put("fee", d.optInt("fee"))
+                    d.obj("noCopyrightRcmd")?.let { s.put("noCopyrightRcmd", it) }
                 }
             }
         }
-        return parseSongs(songs)
+        return parseSongs(songs, privs)
     }
 
     /** 歌曲详情（补全单曲信息用）。 */
     suspend fun songDetail(id: String): Song? {
         val n = id.toLongOrNull() ?: return null
-        return parseSongs(trackDetail(listOf(n)).arr("songs").objects()).firstOrNull()
+        val d = trackDetail(listOf(n))
+        return parseSongs(d.arr("songs").objects(), privileges(d)).firstOrNull()
     }
 
-    private fun parseSongs(songs: List<JSONObject>): List<Song> = songs.mapNotNull { s ->
+    /** 接口返回的 privileges 数组（与歌曲按 ID 对应，标明会员 / 版权）。 */
+    private fun privileges(res: JSONObject?): Map<Long, JSONObject> =
+        res.arr("privileges").objects().associateBy { it.long("id") }
+
+    private fun parseSongs(songs: List<JSONObject>, privs: Map<Long, JSONObject> = emptyMap()): List<Song> = songs.mapNotNull { s ->
         val id = s.long("id").takeIf { it != 0L } ?: return@mapNotNull null
-        val artists = (s.arr("ar") ?: s.arr("artists")).objects().mapNotNull { it.str("name") }
+        val artistObjs = (s.arr("ar") ?: s.arr("artists")).objects()
         val album = s.obj("al") ?: s.obj("album")
         val ms = if (s.has("dt")) s.optLong("dt") else s.optLong("duration")
         val cover = (album.str("picUrl") ?: s.str("picUrl"))?.takeIf(NetGuard::isNetease)
+        val priv = s.obj("privilege") ?: privs[id]
+        // fee：1 会员，4 需购买专辑，0 / 8 免费。
+        // 下架 / 无版权只看歌曲本身：st < 0 或带 noCopyrightRcmd。privilege.st 受登录状态和所在地区影响
+        // （未登录或海外 IP 时几乎全是 -100），不能用来判断。
+        val fee = if (s.has("fee")) s.int("fee") else priv.int("fee")
+        val unavailable = s.optInt("st", 0) < 0 || s.obj("noCopyrightRcmd") != null
         Song(
             source = SongSource.NETEASE,
             id = id.toString(),
             title = s.str("name") ?: "未知曲目",
-            artist = artists.joinToString(" / "),
+            artist = artistObjs.mapNotNull { it.str("name") }.joinToString(" / "),
             album = album.str("name").orEmpty(),
             durationMs = ms,
             coverUrl = cover?.let { thumb(it, 500) },
+            artistId = artistObjs.firstOrNull().long("id").takeIf { it != 0L }?.toString(),
+            cloudAlbumId = album.long("id").takeIf { it != 0L }?.toString(),
+            vip = fee == 1 || fee == 4,
+            unavailable = unavailable,
         )
+    }
+
+    // ---------------- 歌手 / 专辑 ----------------
+
+    /** 歌手页：信息（专辑接口里带）、热门 50 首、专辑列表，三个请求并发。 */
+    suspend fun artistPage(id: String): ArtistPage = coroutineScope {
+        if (id.toLongOrNull() == null) throw IOException("歌手 ID 无效")
+        val top = async { runCatching { call("/weapi/artist/top/song", JSONObject().put("id", id)) }.getOrNull() }
+        val al = async { runCatching { call("/weapi/artist/albums/$id", JSONObject().put("limit", 60).put("offset", 0).put("total", true)) }.getOrNull() }
+        val head = async { runCatching { call("/weapi/artist/head/info/get", JSONObject().put("id", id)) }.getOrNull() }
+        val a = al.await()
+        val t = top.await()
+        val h = head.await().obj("data").obj("artist")
+        if (!a.ok() && !t.ok()) throw IOException("歌手信息加载失败")
+        val ao = a.obj("artist")
+        val pic = listOfNotNull(h.str("avatar"), ao.str("picUrl"), ao.str("img1v1Url")).firstOrNull(NetGuard::isNetease)
+        val artist = Artist(
+            source = SongSource.NETEASE,
+            id = id,
+            name = ao.str("name") ?: h.str("name") ?: "未知歌手",
+            picUrl = pic?.let { thumb(it, 640) },
+            songCount = ao.int("musicSize").takeIf { it > 0 } ?: h.int("musicSize"),
+            albumCount = ao.int("albumSize").takeIf { it > 0 } ?: h.int("albumSize"),
+            brief = (h.str("briefDesc") ?: ao.str("briefDesc")).orEmpty().trim(),
+        )
+        ArtistPage(artist, parseSongs(t.arr("songs").objects()), a.arr("hotAlbums").objects().mapNotNull(::parseAlbum))
+    }
+
+    /** 歌手的热门歌曲（自动续播的兜底来源）。 */
+    suspend fun artistTopSongs(id: String): List<Song> {
+        if (id.toLongOrNull() == null) return emptyList()
+        val r = call("/weapi/artist/top/song", JSONObject().put("id", id))
+        return if (r.ok()) parseSongs(r.arr("songs").objects()) else emptyList()
+    }
+
+    suspend fun albumPage(id: String): AlbumPage {
+        if (id.toLongOrNull() == null) throw IOException("专辑 ID 无效")
+        val r = call("/weapi/v1/album/$id")
+        if (!r.ok()) throw IOException("专辑加载失败（${r?.optInt("code")}）")
+        val album = parseAlbum(r.obj("album")!!, 640) ?: throw IOException("专辑信息缺失")
+        // 专辑曲目里的 al 常常没有封面，用专辑封面补上
+        val songs = parseSongs(r.arr("songs").objects()).map { s ->
+            if (s.coverUrl == null) s.copy(coverUrl = album.coverUrl?.let { thumb(it, 500) }, cloudAlbumId = s.cloudAlbumId ?: id) else s
+        }
+        return AlbumPage(album, songs)
+    }
+
+    private fun parseAlbum(o: JSONObject, cover: Int = 400): Album? {
+        val id = o.long("id").takeIf { it != 0L } ?: return null
+        val ar = o.obj("artist") ?: o.arr("artists").objects().firstOrNull()
+        return Album(
+            source = SongSource.NETEASE,
+            id = id.toString(),
+            name = o.str("name") ?: return null,
+            artist = ar.str("name").orEmpty(),
+            artistId = ar.long("id").takeIf { it != 0L }?.toString(),
+            coverUrl = (o.str("picUrl") ?: o.str("blurPicUrl"))?.takeIf(NetGuard::isNetease)?.let { thumb(it, cover) },
+            publishDate = o.long("publishTime").takeIf { it > 0 }?.let { DATE.format(java.util.Date(it)) }.orEmpty(),
+            trackCount = o.int("size"),
+            description = (o.str("description") ?: o.str("briefDesc")).orEmpty().trim(),
+        )
+    }
+
+    // ---------------- 分类搜索 / 热搜 / 联想 / 相似 ----------------
+
+    suspend fun searchArtists(keyword: String, limit: Int = 30): List<Artist> {
+        val r = call("/weapi/search/get", JSONObject().put("s", keyword.trim()).put("type", "100").put("limit", limit.toString()).put("offset", "0"))
+        if (!r.ok()) throw IOException("搜索失败（${r?.optInt("code")}）")
+        return r.obj("result").arr("artists").objects().mapNotNull { a ->
+            val id = a.long("id").takeIf { it != 0L } ?: return@mapNotNull null
+            Artist(
+                source = SongSource.NETEASE,
+                id = id.toString(),
+                name = a.str("name") ?: return@mapNotNull null,
+                picUrl = listOfNotNull(a.str("picUrl"), a.str("img1v1Url")).firstOrNull(NetGuard::isNetease)?.let { thumb(it, 300) },
+                songCount = a.int("musicSize"),
+                albumCount = a.int("albumSize"),
+            )
+        }
+    }
+
+    suspend fun searchPlaylists(keyword: String, limit: Int = 30): List<CloudPlaylist> {
+        val r = call("/weapi/search/get", JSONObject().put("s", keyword.trim()).put("type", "1000").put("limit", limit.toString()).put("offset", "0"))
+        if (!r.ok()) throw IOException("搜索失败（${r?.optInt("code")}）")
+        return r.obj("result").arr("playlists").objects().mapNotNull { p ->
+            val id = p.long("id").takeIf { it != 0L } ?: return@mapNotNull null
+            CloudPlaylist(
+                source = SongSource.NETEASE,
+                id = id.toString(),
+                name = p.str("name") ?: return@mapNotNull null,
+                trackCount = p.int("trackCount"),
+                coverUrl = p.str("coverImgUrl")?.takeIf(NetGuard::isNetease)?.let { thumb(it, 300) },
+                subtitle = listOfNotNull(p.obj("creator").str("nickname"), playCountText(p.optLong("playCount")).ifEmpty { null }).joinToString(" · "),
+            )
+        }
+    }
+
+    /** 热搜榜（未登录可用）。 */
+    suspend fun hotSearches(): List<String> {
+        val r = call("/weapi/hotsearchlist/get")
+        return if (r.ok()) r.arr("data").objects().mapNotNull { it.str("searchWord") } else emptyList()
+    }
+
+    /** 输入时的联想词。 */
+    suspend fun suggest(keyword: String): List<String> {
+        val kw = keyword.trim()
+        if (kw.isEmpty()) return emptyList()
+        val r = call("/weapi/search/suggest/keyword", JSONObject().put("s", kw))
+        return if (r.ok()) r.obj("result").arr("allMatch").objects().mapNotNull { it.str("keyword") } else emptyList()
+    }
+
+    /** 相似歌曲（多数情况下需要登录才有结果）。 */
+    suspend fun similarSongs(songId: String, limit: Int = 30): List<Song> {
+        if (songId.toLongOrNull() == null) return emptyList()
+        val r = runCatching {
+            call("/weapi/v1/discovery/simiSong", JSONObject().put("songid", songId).put("limit", limit).put("offset", 0))
+        }.getOrNull()
+        return if (r.ok()) parseSongs(r.arr("songs").objects()) else emptyList()
     }
 
     // ---------------- 音源 ----------------
@@ -466,6 +616,7 @@ class NeteaseApi(
 
     companion object {
         private const val KEY_COOKIES = "netease_cookies"
+        private val DATE = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ROOT)
 
         /** 官方榜单：飙升榜、新歌榜、热歌榜、原创榜。 */
         private val TOPLISTS = listOf(

@@ -24,6 +24,10 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.Album
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.DownloadDone
+import androidx.compose.material.icons.filled.Radio
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Equalizer
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Person
@@ -81,8 +85,12 @@ fun PlayerMoreSheet(
     onOffset: () -> Unit,
     onAnalyze: () -> Unit,
     onEffects: () -> Unit,
+    onArtist: (Song) -> Unit,
+    onAlbum: (Song) -> Unit,
+    onShareLyric: () -> Unit,
 ) {
     val state by vm.player.collectAsStateWithLifecycle()
+    val downloaded by vm.downloadedKeys.collectAsStateWithLifecycle()
     val sleepAt by vm.sleepAt.collectAsStateWithLifecycle()
     val showTrans by vm.settings.showTranslation.flow.collectAsStateWithLifecycle()
     val showRoma by vm.settings.showRoma.flow.collectAsStateWithLifecycle()
@@ -124,12 +132,21 @@ fun PlayerMoreSheet(
                     }
                     HorizontalDivider(Modifier.padding(horizontal = 20.dp, vertical = 10.dp))
 
-                    if (song.album.isNotBlank()) Item(Icons.Default.Album, "专辑：${song.album}") { run { onSearch(song.album) } }
-                    if (song.artist.isNotBlank()) Item(Icons.Default.Person, "歌手：${song.artist}") { run { onSearch(song.artist.substringBefore(" / ")) } }
+                    // 云端歌曲直接进歌手 / 专辑页；本地歌曲退回搜索
+                    if (song.album.isNotBlank()) Item(Icons.Default.Album, "专辑：${song.album}") {
+                        run { if (!song.isLocal && song.cloudAlbumId != null) onAlbum(song) else onSearch(song.album) }
+                    }
+                    if (song.artist.isNotBlank()) Item(Icons.Default.Person, "歌手：${song.artist}") {
+                        run { if (!song.isLocal) onArtist(song) else onSearch(song.artist.substringBefore(" / ")) }
+                    }
                     Item(Icons.AutoMirrored.Filled.PlaylistAdd, "收藏到歌单") { run(onAddToPlaylist) }
                     if (!song.isLocal) {
+                        Item(Icons.Default.Radio, "相似歌曲电台") { run { vm.startRadio(song) } }
+                        if (song.key in downloaded) Item(Icons.Default.DownloadDone, "已下载") {}
+                        else Item(Icons.Default.Download, "下载这首歌") { run { vm.download(listOf(song)) } }
                         Item(Icons.Default.Tune, "音质：$qualityLabel", trailing = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null) }) { page = 1 }
                     }
+                    Item(Icons.Default.Share, "分享歌词卡片") { run(onShareLyric) }
                     Item(
                         Icons.Default.Timer,
                         if (sleepAt > 0) "定时关闭（还剩约 ${((sleepAt - android.os.SystemClock.elapsedRealtime()) / 60_000) + 1} 分钟）" else "定时关闭",

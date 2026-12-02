@@ -72,9 +72,14 @@ class NeteaseClient(http: OkHttpClient) {
         cookies.entries.joinToString("; ") { "${it.key}=${it.value}" }
     }
 
+    /** 服务端轮换了登录相关 Cookie 时回调（由业务层加密保存，否则重启后用的还是旧 Cookie，过一阵就掉登录）。 */
+    @Volatile
+    var onCookiesChanged: (() -> Unit)? = null
+
     private fun absorbSetCookie(rsp: Response) {
         val values = rsp.headers("Set-Cookie")
         if (values.isEmpty()) return
+        var changed = false
         synchronized(cookies) {
             for (line in values) {
                 val first = line.substringBefore(';')
@@ -82,9 +87,17 @@ class NeteaseClient(http: OkHttpClient) {
                 if (eq <= 0) continue
                 val name = first.substring(0, eq).trim()
                 val v = first.substring(eq + 1).trim()
-                if (v.isEmpty() || v == "deleted") cookies.remove(name) else cookies[name] = v
+                if (v.isEmpty() || v == "deleted") {
+                    // 某些接口会顺手下发删除 MUSIC_U 的头，不能因此丢掉登录态；真正登出走 resetCookies
+                    if (name == "MUSIC_U") continue
+                    if (cookies.remove(name) != null) changed = true
+                } else if (cookies[name] != v) {
+                    cookies[name] = v
+                    if (name == "MUSIC_U" || name == "__csrf" || name == "MUSIC_R_T" || name == "MUSIC_A_T") changed = true
+                }
             }
         }
+        if (changed && hasMusicU) onCookiesChanged?.invoke()
     }
 
     /** 调用 weapi 接口；网络错误抛 IOException，返回体不是 JSON 时返回 null。 */

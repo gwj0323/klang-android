@@ -37,5 +37,5 @@ kyant-backdrop = { group = "io.github.kyant0", name = "backdrop", version.ref = 
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
-# AGP 9 è‡ªå¸¦ Kotlin ç¼–è¯‘æ”¯æŒï¼Œä¸å†å•ç‹¬åº”ç”¨ org.jetbrains.kotlin.androidï¼›Compose ç¼–è¯‘å™¨æ’ä»¶ä»éœ€è¦
+# AGP 9 自带 Kotlin 编译支持，不再单独应用 org.jetbrains.kotlin.android；Compose 编译器插件仍需要
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }

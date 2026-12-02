@@ -1,6 +1,14 @@
 package io.github.gwj0323.klang.ui
 
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.material.icons.filled.Album
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.DownloadDone
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Radio
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -58,6 +66,12 @@ data class SongActions(
     val onToggleFavorite: (Song) -> Unit,
     /** 在歌单详情里：从这个歌单移除。 */
     val onRemove: ((Song) -> Unit)? = null,
+    /** 云端歌曲：查看歌手 / 专辑、相似歌曲电台、下载。 */
+    val onArtist: ((Song) -> Unit)? = null,
+    val onAlbum: ((Song) -> Unit)? = null,
+    val onRadio: ((Song) -> Unit)? = null,
+    val onDownload: ((Song) -> Unit)? = null,
+    val isDownloaded: (Song) -> Boolean = { false },
 )
 
 @Composable
@@ -70,10 +84,16 @@ fun SongRow(
 ) {
     val unknownArtist = stringResource(R.string.unknown_artist)
     var menu by remember { mutableStateOf(false) }
+    val haptic = rememberHaptics()
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .combinedClickable(onClick = onClick, onLongClick = if (actions != null) ({ menu = true }) else null)
+            .combinedClickable(onClick = onClick, onLongClick = if (actions != null) ({
+                haptic(HapticKind.LongPress)
+                menu = true
+            }) else null)
+            // 没版权的歌整行变淡（仍可长按查看操作）
+            .alpha(if (song.unavailable) 0.4f else 1f)
             .padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -99,7 +119,12 @@ fun SongRow(
                 overflow = TextOverflow.Ellipsis,
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
+                if (actions?.isDownloaded?.invoke(song) == true) {
+                    Icon(Icons.Default.DownloadDone, "已下载", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(end = 4.dp).size(14.dp))
+                }
                 SourceBadge(song.source)
+                if (song.vip) TagBadge("VIP", Color(0xFFE0A100))
+                if (song.unavailable) TagBadge("无版权", MaterialTheme.colorScheme.error)
                 Text(
                     text = listOf(song.artist.ifEmpty { unknownArtist }, song.album).filter { it.isNotEmpty() }.joinToString(" · "),
                     style = MaterialTheme.typography.bodyMedium,
@@ -160,14 +185,39 @@ fun SongActionSheet(song: Song, actions: SongActions, onDismiss: () -> Unit) {
                 },
             )
         }
-        item(Icons.Default.QueuePlayNext, stringResource(R.string.play_next)) { actions.onPlayNext(song) }
-        item(Icons.AutoMirrored.Filled.QueueMusic, stringResource(R.string.add_to_queue)) { actions.onAddToQueue(song) }
+        if (!song.unavailable) {
+            item(Icons.Default.QueuePlayNext, stringResource(R.string.play_next)) { actions.onPlayNext(song) }
+            item(Icons.AutoMirrored.Filled.QueueMusic, stringResource(R.string.add_to_queue)) { actions.onAddToQueue(song) }
+        }
         item(Icons.AutoMirrored.Filled.PlaylistAdd, "添加到歌单") { actions.onAddToPlaylist(song) }
         val fav = actions.isFavorite(song)
         item(if (fav) Icons.Default.Favorite else Icons.Default.FavoriteBorder, if (fav) "取消收藏" else "收藏") { actions.onToggleFavorite(song) }
+        if (!song.isLocal) {
+            actions.onRadio?.let { f -> item(Icons.Default.Radio, "相似歌曲电台") { f(song) } }
+            if (!song.unavailable) actions.onDownload?.let { f ->
+                if (actions.isDownloaded(song)) item(Icons.Default.DownloadDone, "已下载") {}
+                else item(Icons.Default.Download, "下载") { f(song) }
+            }
+            if (song.artist.isNotBlank()) actions.onArtist?.let { f -> item(Icons.Default.Person, "歌手：${song.artist}") { f(song) } }
+            if (song.cloudAlbumId != null && song.album.isNotBlank()) actions.onAlbum?.let { f -> item(Icons.Default.Album, "专辑：${song.album}") { f(song) } }
+        }
         actions.onRemove?.let { remove -> item(Icons.Default.Delete, "从歌单移除") { remove(song) } }
         Spacer(Modifier.height(24.dp))
     }
+}
+
+/** 小标签（VIP / 无版权）。 */
+@Composable
+fun TagBadge(text: String, color: Color) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelSmall,
+        color = color,
+        modifier = Modifier
+            .padding(end = 6.dp)
+            .border(0.8.dp, color.copy(alpha = 0.7f), RoundedCornerShape(4.dp))
+            .padding(horizontal = 3.dp),
+    )
 }
 
 /** 云端歌曲名前的小标记。 */

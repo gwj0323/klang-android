@@ -12,6 +12,10 @@ import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
 import io.github.gwj0323.klang.cloud.QrCode
 import io.github.gwj0323.klang.cloud.QrState
+import io.github.gwj0323.klang.model.Album
+import io.github.gwj0323.klang.model.AlbumPage
+import io.github.gwj0323.klang.model.Artist
+import io.github.gwj0323.klang.model.ArtistPage
 import io.github.gwj0323.klang.model.CloudPlaylist
 import io.github.gwj0323.klang.model.Song
 import io.github.gwj0323.klang.model.SongSource
@@ -49,6 +53,9 @@ data class HomeState(
     /** 新歌速递。 */
     val newSongs: Load<List<Song>> = Load.Idle,
 )
+
+/** 搜索结果分类。 */
+enum class SearchTab(val label: String) { Songs("单曲"), Artists("歌手"), Albums("专辑"), Playlists("歌单") }
 
 data class QrUi(
     val source: SongSource,
@@ -184,6 +191,57 @@ class CloudViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // ---------------- 歌手 / 专辑 ----------------
+
+    private val _artists = MutableStateFlow<Map<String, Load<ArtistPage>>>(emptyMap())
+    val artists: StateFlow<Map<String, Load<ArtistPage>>> = _artists.asStateFlow()
+
+    private val _albums = MutableStateFlow<Map<String, Load<AlbumPage>>>(emptyMap())
+    val albums: StateFlow<Map<String, Load<AlbumPage>>> = _albums.asStateFlow()
+
+    /** 打开歌手页（同一歌手已加载过就直接用；force = 重试）。 */
+    fun openArtist(source: SongSource, id: String, force: Boolean = false) {
+        val key = "${source.key}:$id"
+        if (!force && _artists.value[key] is Load.Done) return
+        _artists.update { it + (key to Load.Loading) }
+        viewModelScope.launch {
+            val r = load {
+                when (source) {
+                    SongSource.NETEASE -> netease.artistPage(id)
+                    SongSource.QQ -> qq.artistPage(id)
+                    SongSource.LOCAL -> error("本地歌曲没有歌手页")
+                }
+            }
+            _artists.update { it + (key to r) }
+        }
+    }
+
+    fun openAlbum(source: SongSource, id: String, force: Boolean = false) {
+        val key = "${source.key}:$id"
+        if (!force && _albums.value[key] is Load.Done) return
+        _albums.update { it + (key to Load.Loading) }
+        viewModelScope.launch {
+            val r = load {
+                when (source) {
+                    SongSource.NETEASE -> netease.albumPage(id)
+                    SongSource.QQ -> qq.albumPage(id)
+                    SongSource.LOCAL -> error("本地歌曲没有专辑页")
+                }
+            }
+            _albums.update { it + (key to r) }
+        }
+    }
+
+    /** 歌曲上没有歌手 ID（老缓存 / 本地歌）：按名字搜一下第一个匹配的歌手。 */
+    suspend fun findArtistId(source: SongSource, name: String): String? = runCatching {
+        val first = name.split(" / ", "/", "、").first().trim()
+        when (source) {
+            SongSource.NETEASE -> netease.searchArtists(first, 5)
+            SongSource.QQ -> qq.searchArtists(first, 5)
+            SongSource.LOCAL -> emptyList()
+        }.let { list -> list.firstOrNull { it.name.equals(first, true) } ?: list.firstOrNull() }?.id
+    }.getOrNull()
+
     // ---------------- 搜索 ----------------
 
     private val _searchSource = MutableStateFlow(SongSource.NETEASE)
@@ -192,35 +250,164 @@ class CloudViewModel(app: Application) : AndroidViewModel(app) {
     private val _searchQuery = MutableStateFlow("")
     val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
 
+    private val _searchTab = MutableStateFlow(SearchTab.Songs)
+    val searchTab: StateFlow<SearchTab> = _searchTab.asStateFlow()
+
+    /** 已提交的搜索词（输入框里在改但还没按搜索时，结果仍对应这个词）。 */
+    private val _submitted = MutableStateFlow("")
+    val submitted: StateFlow<String> = _submitted.asStateFlow()
+
     private val _searchResults = MutableStateFlow<Load<List<Song>>>(Load.Idle)
     val searchResults: StateFlow<Load<List<Song>>> = _searchResults.asStateFlow()
-    private var searchJob: Job? = null
+    private val _artistResults = MutableStateFlow<Load<List<Artist>>>(Load.Idle)
+    val artistResults: StateFlow<Load<List<Artist>>> = _artistResults.asStateFlow()
+    private val _albumResults = MutableStateFlow<Load<List<Album>>>(Load.Idle)
+    val albumResults: StateFlow<Load<List<Album>>> = _albumResults.asStateFlow()
+    private val _playlistResults = MutableStateFlow<Load<List<CloudPlaylist>>>(Load.Idle)
+    val playlistResults: StateFlow<Load<List<CloudPlaylist>>> = _playlistResults.asStateFlow()
+    private val searchJobs = HashMap<SearchTab, Job>()
+    /** 每个分类的结果对应的（来源, 词），换分类时只在不一致时重新搜。 */
+    private val loadedFor = HashMap<SearchTab, Pair<SongSource, String>>()
+
+    private val _hot = MutableStateFlow<Load<List<String>>>(Load.Idle)
+    val hotSearches: StateFlow<Load<List<String>>> = _hot.asStateFlow()
+
+    private val _suggestions = MutableStateFlow<List<String>>(emptyList())
+    val suggestions: StateFlow<List<String>> = _suggestions.asStateFlow()
+    private var suggestJob: Job? = null
+
+    private val _history = MutableStateFlow(g.settings.searchHistory.value.split('\n').filter { it.isNotBlank() })
+    val searchHistory: StateFlow<List<String>> = _history.asStateFlow()
 
     fun setSearchQuery(q: String) {
         _searchQuery.value = q
+        suggestJob?.cancel()
+        val kw = q.trim()
+        if (kw.isEmpty() || kw == _submitted.value || _searchSource.value != SongSource.NETEASE) {
+            _suggestions.value = emptyList()
+            return
+        }
+        suggestJob = viewModelScope.launch {
+            delay(280)
+            _suggestions.value = runCatching { netease.suggest(kw) }.getOrDefault(emptyList()).take(8)
+        }
     }
 
     fun setSearchSource(s: SongSource) {
         _searchSource.value = s
-        if (_searchQuery.value.isNotBlank()) search()
+        // 本地只有歌曲
+        if (s == SongSource.LOCAL) _searchTab.value = SearchTab.Songs
+        loadHot()
+        if (_submitted.value.isNotBlank()) runSearch(_searchTab.value, force = true)
     }
 
-    fun search() {
+    fun setSearchTab(t: SearchTab) {
+        _searchTab.value = t
+        if (_submitted.value.isNotBlank()) runSearch(t, force = false)
+    }
+
+    /** 提交搜索（按键盘搜索 / 点热搜 / 点历史）。 */
+    fun search(keyword: String? = null) {
+        keyword?.let { _searchQuery.value = it }
         val q = _searchQuery.value.trim()
         if (q.isEmpty()) return
-        searchJob?.cancel()
-        _searchResults.value = Load.Loading
-        searchJob = viewModelScope.launch {
-            _searchResults.value = load {
-                when (_searchSource.value) {
-                    SongSource.NETEASE -> netease.search(q)
-                    SongSource.QQ -> qq.search(q)
-                    SongSource.LOCAL -> g.localLibrary.queryTracks().filter {
-                        it.title.contains(q, true) || it.artist.contains(q, true) || it.album.contains(q, true)
+        suggestJob?.cancel()
+        _suggestions.value = emptyList()
+        _submitted.value = q
+        remember(q)
+        runSearch(_searchTab.value, force = true)
+    }
+
+    fun retrySearch() = runSearch(_searchTab.value, force = true)
+
+    private fun runSearch(tab: SearchTab, force: Boolean) {
+        val q = _submitted.value
+        val src = _searchSource.value
+        if (!force && loadedFor[tab] == (src to q)) return
+        loadedFor[tab] = src to q
+        searchJobs[tab]?.cancel()
+        searchJobs[tab] = viewModelScope.launch {
+            when (tab) {
+                SearchTab.Songs -> {
+                    _searchResults.value = Load.Loading
+                    _searchResults.value = load {
+                        when (src) {
+                            SongSource.NETEASE -> netease.search(q)
+                            SongSource.QQ -> qq.search(q)
+                            SongSource.LOCAL -> g.localLibrary.queryTracks().filter {
+                                it.title.contains(q, true) || it.artist.contains(q, true) || it.album.contains(q, true)
+                            }
+                        }
                     }
+                }
+                SearchTab.Artists -> {
+                    _artistResults.value = Load.Loading
+                    _artistResults.value = load { if (src == SongSource.QQ) qq.searchArtists(q) else netease.searchArtists(q) }
+                }
+                SearchTab.Albums -> {
+                    _albumResults.value = Load.Loading
+                    _albumResults.value = load {
+                        if (src == SongSource.QQ) qq.searchAlbums(q)
+                        else netease.search(q, 60).albumsFromSongs()
+                    }
+                }
+                SearchTab.Playlists -> {
+                    _playlistResults.value = Load.Loading
+                    _playlistResults.value = load { if (src == SongSource.QQ) qq.searchPlaylists(q) else netease.searchPlaylists(q) }
                 }
             }
         }
+    }
+
+    /** 网易云的专辑搜索接口已失效：从歌曲结果里按专辑归并。 */
+    private fun List<Song>.albumsFromSongs(): List<Album> = filter { it.cloudAlbumId != null && it.album.isNotBlank() }
+        .groupBy { it.cloudAlbumId!! }
+        .map { (id, songs) ->
+            val s = songs.first()
+            Album(s.source, id, s.album, s.artist, s.artistId, s.coverUrl, trackCount = 0)
+        }
+
+    fun loadHot(force: Boolean = false) {
+        if (!force && _hot.value is Load.Done && hotFor == _searchSource.value) return
+        val src = _searchSource.value
+        hotFor = src
+        if (src == SongSource.LOCAL) {
+            _hot.value = Load.Done(emptyList())
+            return
+        }
+        _hot.value = Load.Loading
+        viewModelScope.launch {
+            _hot.value = load { (if (src == SongSource.QQ) qq.hotSearches() else netease.hotSearches()).take(20) }
+        }
+    }
+    private var hotFor: SongSource? = null
+
+    private fun remember(q: String) {
+        val list = (listOf(q) + _history.value.filterNot { it.equals(q, true) }).take(20)
+        _history.value = list
+        g.settings.searchHistory.value = list.joinToString("\n")
+    }
+
+    fun removeHistory(q: String) {
+        _history.value = _history.value - q
+        g.settings.searchHistory.value = _history.value.joinToString("\n")
+    }
+
+    fun clearHistory() {
+        _history.value = emptyList()
+        g.settings.searchHistory.value = ""
+    }
+
+    /** 清空输入，回到热搜 / 历史。 */
+    fun clearSearch() {
+        _searchQuery.value = ""
+        _submitted.value = ""
+        _suggestions.value = emptyList()
+        loadedFor.clear()
+        _searchResults.value = Load.Idle
+        _artistResults.value = Load.Idle
+        _albumResults.value = Load.Idle
+        _playlistResults.value = Load.Idle
     }
 
     // ---------------- 扫码登录 ----------------

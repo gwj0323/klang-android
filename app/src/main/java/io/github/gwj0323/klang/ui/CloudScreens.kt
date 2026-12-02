@@ -22,7 +22,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AllInclusive
+import androidx.compose.material.icons.filled.BugReport
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material.icons.filled.DeleteSweep
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.HighQuality
 import androidx.compose.material.icons.filled.Info
@@ -78,51 +85,6 @@ import kotlinx.coroutines.launch
 
 // ---------------- 搜索 ----------------
 
-@Composable
-fun SearchContent(
-    cloud: CloudViewModel,
-    currentMediaId: String?,
-    contentPadding: PaddingValues,
-    actions: SongActions,
-    onPlay: (List<Song>, Int) -> Unit,
-) {
-    val query by cloud.searchQuery.collectAsStateWithLifecycle()
-    val source by cloud.searchSource.collectAsStateWithLifecycle()
-    val results by cloud.searchResults.collectAsStateWithLifecycle()
-
-    Column(Modifier.fillMaxSize().padding(top = contentPadding.calculateTopPadding())) {
-        OutlinedTextField(
-            value = query,
-            onValueChange = cloud::setSearchQuery,
-            placeholder = { Text("搜索歌曲、歌手、专辑") },
-            leadingIcon = { Icon(Icons.Default.Search, null) },
-            singleLine = true,
-            shape = RoundedCornerShape(28.dp),
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = { cloud.search() }),
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-        )
-        Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(SongSource.NETEASE to "网易云", SongSource.QQ to "QQ 音乐", SongSource.LOCAL to "本地").forEach { (s, label) ->
-                FilterChip(selected = source == s, onClick = { cloud.setSearchSource(s) }, label = { Text(label) })
-            }
-        }
-        when (val r = results) {
-            Load.Idle -> CenterMessage(Modifier.fillMaxSize(), "输入关键词后按搜索")
-            Load.Loading -> LoadingBox()
-            is Load.Failed -> CenterMessage(Modifier.fillMaxSize(), "搜索失败", r.message, "重试", cloud::search)
-            is Load.Done -> if (r.value.isEmpty()) CenterMessage(Modifier.fillMaxSize(), "没有找到相关歌曲") else LazyColumn(
-                Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding()),
-            ) {
-                itemsIndexed(r.value, key = { _, s -> s.key }) { i, s ->
-                    SongRow(s, s.key == currentMediaId, { onPlay(r.value, i) }, actions)
-                }
-            }
-        }
-    }
-}
-
 // ---------------- 歌单详情 ----------------
 
 @Composable
@@ -135,6 +97,7 @@ fun PlaylistContent(
     onPlay: (List<Song>, Int) -> Unit,
     onShuffle: (List<Song>) -> Unit,
     onRetry: () -> Unit,
+    onDownloadAll: ((List<Song>) -> Unit)? = null,
 ) {
     when (load) {
         is Load.Done -> LazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding) {
@@ -155,6 +118,9 @@ fun PlaylistContent(
                             Button(onClick = { onPlay(load.value, 0) }, enabled = load.value.isNotEmpty()) { Text("播放") }
                             FilledTonalButton(onClick = { onShuffle(load.value) }, enabled = load.value.isNotEmpty()) {
                                 Icon(Icons.Default.Shuffle, null, Modifier.size(18.dp))
+                            }
+                            if (onDownloadAll != null) FilledTonalButton(onClick = { onDownloadAll(load.value) }, enabled = load.value.isNotEmpty()) {
+                                Icon(Icons.Default.Download, "全部下载", Modifier.size(18.dp))
                             }
                         }
                     }
@@ -291,6 +257,8 @@ fun SettingsContent(
     onLogin: (SongSource) -> Unit,
     onRescan: () -> Unit,
     onClearCache: () -> Unit,
+    downloadCount: Int = 0,
+    onDownloads: () -> Unit = {},
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val lrcFolder = remember { context.graph.lrcFolder }
@@ -311,6 +279,11 @@ fun SettingsContent(
     val neQuality by settings.neteaseQuality.flow.collectAsStateWithLifecycle()
     val qqQuality by settings.qqQuality.flow.collectAsStateWithLifecycle()
     val cacheMb by settings.cacheLimitMb.flow.collectAsStateWithLifecycle()
+    val autoContinue by settings.autoContinue.flow.collectAsStateWithLifecycle()
+    val haptics by settings.haptics.flow.collectAsStateWithLifecycle()
+    val coverTheme by settings.coverTheme.flow.collectAsStateWithLifecycle()
+    val lyricsInNotif by settings.lyricsInNotification.flow.collectAsStateWithLifecycle()
+    val crashCount = remember { io.github.gwj0323.klang.core.CrashLog.count(context) }
     var qualityDialog by remember { mutableStateOf<SongSource?>(null) }
     var cacheDialog by remember { mutableStateOf(false) }
 
@@ -353,28 +326,76 @@ fun SettingsContent(
         }
         item { GroupFooter("修改缓存上限后重启应用生效；超出上限时自动清除最久未播放的歌曲。") }
 
+        item { GroupHeader("播放体验") }
+        item {
+            GroupRow(
+                0, 4, "播完自动续播相似歌曲", icon = Icons.Default.AllInclusive, iconColor = Color(0xFF3E63DD),
+                trailing = { Switch(checked = autoContinue, onCheckedChange = { settings.autoContinue.value = it }) },
+            ) { settings.autoContinue.value = !autoContinue }
+        }
+        item {
+            GroupRow(
+                1, 4, "下载管理", icon = Icons.Default.Download, iconColor = Color(0xFF12A594),
+                value = downloadCount.takeIf { it > 0 }?.let { "$it 首" }, chevron = true, onClick = onDownloads,
+            )
+        }
+        item {
+            GroupRow(
+                2, 4, "触感反馈", icon = Icons.Default.Vibration, iconColor = Color(0xFFF76B15),
+                trailing = { Switch(checked = haptics, onCheckedChange = { settings.haptics.value = it }) },
+            ) { settings.haptics.value = !haptics }
+        }
+        item {
+            GroupRow(
+                3, 4, "主题色跟随封面", icon = Icons.Default.Palette, iconColor = Color(0xFF8E4EC6),
+                trailing = { Switch(checked = coverTheme, onCheckedChange = { settings.coverTheme.value = it }) },
+            ) { settings.coverTheme.value = !coverTheme }
+        }
+        item { GroupFooter("队列最后一首播放时，按当前歌曲自动接上相似歌曲（本地歌曲和私人 FM 不受影响）。") }
+
         item { GroupHeader("歌词") }
         item {
             GroupRow(
-                0, 2, "联网获取本地歌曲的歌词", icon = Icons.Default.Subtitles, iconColor = Color(0xFF8E4EC6),
+                0, 3, "联网获取本地歌曲的歌词", icon = Icons.Default.Subtitles, iconColor = Color(0xFF8E4EC6),
                 trailing = { Switch(checked = onlineLyrics, onCheckedChange = { settings.onlineLyrics.value = it }) },
             ) { settings.onlineLyrics.value = !onlineLyrics }
         }
         item {
             GroupRow(
-                1, 2, "本地歌词文件夹", icon = Icons.Default.Folder, iconColor = Color(0xFF0090FF),
+                1, 3, "通知栏 / 锁屏 / 车载显示歌词", icon = Icons.Default.Notifications, iconColor = Color(0xFFE5484D),
+                trailing = { Switch(checked = lyricsInNotif, onCheckedChange = { settings.lyricsInNotification.value = it }) },
+            ) { settings.lyricsInNotification.value = !lyricsInNotif }
+        }
+        item {
+            GroupRow(
+                2, 3, "本地歌词文件夹", icon = Icons.Default.Folder, iconColor = Color(0xFF0090FF),
                 value = lrcFolderName ?: "未设置",
                 chevron = lrcTree == null,
                 trailing = if (lrcTree != null) ({ TextButton(onClick = { lrcFolder.setTree(null) }) { Text("移除", color = error) } }) else null,
             ) { pickTree.launch(null) }
         }
-        item { GroupFooter("联网歌词来自网易云（逐字）和 LRCLIB，缓存在本机。文件夹里的 .lrc 按文件名匹配，优先于联网歌词。") }
+        item { GroupFooter("开启后通知栏、锁屏和车载蓝牙的歌名位置会显示当前这句歌词（歌手一栏显示歌名）。联网歌词来自网易云（逐字）和 LRCLIB，缓存在本机。文件夹里的 .lrc 按文件名匹配，优先于联网歌词。") }
 
         item { GroupHeader("曲库") }
         item { GroupRow(0, 1, "重新扫描本地音乐", icon = Icons.Default.Refresh, iconColor = Color(0xFF12A594), onClick = onRescan) }
 
         item { GroupHeader("关于") }
-        item { GroupRow(0, 1, "版本", icon = Icons.Default.Info, iconColor = Color(0xFF3E63DD), value = versionName) }
+        item { GroupRow(0, 3, "版本", icon = Icons.Default.Info, iconColor = Color(0xFF3E63DD), value = versionName) }
+        item {
+            GroupRow(
+                1, 3, "导出崩溃日志", icon = Icons.Default.BugReport, iconColor = Color(0xFF8B8D98),
+                value = if (crashCount > 0) "$crashCount 份" else "无", chevron = crashCount > 0,
+            ) {
+                val intent = io.github.gwj0323.klang.core.CrashLog.shareIntent(context)
+                if (intent != null) context.startActivity(android.content.Intent.createChooser(intent, "分享崩溃日志"))
+            }
+        }
+        item {
+            GroupRow(2, 3, "检查更新", icon = Icons.Default.SystemUpdate, iconColor = Color(0xFF30A46C), chevron = true) {
+                context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/gwj0323/klang-android/releases")))
+            }
+        }
+        item { GroupFooter("崩溃日志只保存在本机，导出后由你决定发给谁。测试版在 GitHub 私有仓库发布，检查更新会打开发布页（需登录有权限的账号）。") }
         item { GroupFooter("Klang for Android · 第三方客户端，与网易云音乐、QQ 音乐官方无关。") }
         item { Spacer(Modifier.height(24.dp)) }
     }

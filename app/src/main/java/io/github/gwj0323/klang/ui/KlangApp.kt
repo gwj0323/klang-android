@@ -57,6 +57,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -70,6 +71,7 @@ import io.github.gwj0323.klang.data.LocalPlaylist
 import io.github.gwj0323.klang.model.CloudPlaylist
 import io.github.gwj0323.klang.model.Song
 import io.github.gwj0323.klang.model.SongSource
+import kotlinx.coroutines.launch
 
 /** 底部玻璃栏上的三个标签；搜索是旁边单独的圆形按钮。 */
 private enum class Tab { Home, Library, Me, Search }
@@ -102,6 +104,9 @@ private sealed interface Screen {
     data object Settings : Screen
     data object Stats : Screen
     data object Effects : Screen
+    data class Artist(val source: SongSource, val id: String, val name: String) : Screen
+    data class Album(val source: SongSource, val id: String, val name: String) : Screen
+    data object Downloads : Screen
 }
 
 @androidx.annotation.OptIn(UnstableApi::class)
@@ -124,6 +129,12 @@ fun KlangApp(
     val playlists by vm.playlists.collectAsStateWithLifecycle()
     val favoriteKeys by vm.favoriteKeys.collectAsStateWithLifecycle()
     val recent by vm.recent.collectAsStateWithLifecycle()
+    val artistPages by cloud.artists.collectAsStateWithLifecycle()
+    val albumPages by cloud.albums.collectAsStateWithLifecycle()
+    val downloads by vm.downloads.collectAsStateWithLifecycle()
+    val downloadTasks by vm.downloadTasks.collectAsStateWithLifecycle()
+    val downloadedKeys by vm.downloadedKeys.collectAsStateWithLifecycle()
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
 
     var tab by rememberSaveable { mutableStateOf(Tab.Home) }
     val stack = remember { mutableStateListOf<Screen>() }
@@ -135,12 +146,39 @@ fun KlangApp(
 
     LaunchedEffect(Unit) { vm.messages.collect { snackbar.showSnackbar(it) } }
 
+    fun openArtist(source: SongSource, id: String, name: String) {
+        nowPlayingOpen = false
+        cloud.openArtist(source, id)
+        stack.add(Screen.Artist(source, id, name))
+    }
+    fun openAlbum(source: SongSource, id: String, name: String) {
+        nowPlayingOpen = false
+        cloud.openAlbum(source, id)
+        stack.add(Screen.Album(source, id, name))
+    }
+    /** 从一首歌跳歌手页：歌曲上没有歌手 ID（老数据）时按名字搜一下。 */
+    val openArtistOf: (Song) -> Unit = { s ->
+        val id = s.artistId
+        if (id != null) openArtist(s.source, id, s.artist)
+        else scope.launch {
+            val found = cloud.findArtistId(s.source, s.artist)
+            if (found != null) openArtist(s.source, found, s.artist.split(" / ").first())
+            else snackbar.showSnackbar("没有找到歌手“${s.artist}”")
+        }
+    }
+    val openAlbumOf: (Song) -> Unit = { s -> s.cloudAlbumId?.let { openAlbum(s.source, it, s.album) } }
+
     val actions = SongActions(
         onPlayNext = vm::playNext,
         onAddToQueue = vm::addToQueue,
         onAddToPlaylist = { pickFor = listOf(it) },
         isFavorite = { it.key in favoriteKeys },
         onToggleFavorite = vm::toggleFavorite,
+        onArtist = openArtistOf,
+        onAlbum = openAlbumOf,
+        onRadio = vm::startRadio,
+        onDownload = { vm.download(listOf(it)) },
+        isDownloaded = { it.key in downloadedKeys },
     )
     val play: (List<Song>, Int) -> Unit = { list, i -> vm.play(list, i) }
     val openPlaylist: (CloudPlaylist) -> Unit = {
@@ -204,11 +242,13 @@ fun KlangApp(
                     SubScreen(
                         title = when (top) {
                             // 歌单 / 专辑等详情页：名字在页头大字显示，标题栏不再重复
-                            is Screen.Playlist, is Screen.Group, is Screen.Local, Screen.Recent, is Screen.Songs -> ""
+                            is Screen.Playlist, is Screen.Group, is Screen.Local, Screen.Recent, is Screen.Songs,
+                            is Screen.Artist, is Screen.Album -> ""
                             is Screen.Login -> if (top.source == SongSource.NETEASE) "登录网易云音乐" else "登录 QQ 音乐"
                             Screen.Settings -> "设置"
                             Screen.Stats -> "听歌统计"
                             Screen.Effects -> "音效与信号路径"
+                            Screen.Downloads -> "下载管理"
                         },
                         onBack = ::pop,
                         actions = {
@@ -223,9 +263,59 @@ fun KlangApp(
                         },
                         snackbar = snackbar,
                         bottomSpace = dockSpace,
+                        scrollTitle = when (top) {
+                            is Screen.Playlist -> top.playlist.name
+                            is Screen.Group -> top.group.title
+                            is Screen.Local -> playlists.firstOrNull { it.id == top.playlistId }?.name.orEmpty()
+                            Screen.Recent -> "最近播放"
+                            is Screen.Songs -> top.title
+                            is Screen.Artist -> top.name
+                            is Screen.Album -> top.name
+                            else -> ""
+                        },
                     ) { padding ->
                         when (top) {
-                            is Screen.Playlist -> PlaylistContent(top.playlist, playlistLoad, player.mediaId, padding, actions, play, vm::shuffleAll) { cloud.openPlaylist(top.playlist) }
+                            is Screen.Playlist -> PlaylistContent(top.playlist, playlistLoad, player.mediaId, padding, actions, play, vm::shuffleAll, { cloud.openPlaylist(top.playlist) }, vm::download)
+                            is Screen.Artist -> ArtistContent(
+                                name = top.name,
+                                load = artistPages["${top.source.key}:${top.id}"],
+                                currentMediaId = player.mediaId,
+                                contentPadding = padding,
+                                actions = actions,
+                                onPlay = play,
+                                onShuffle = vm::shuffleAll,
+                                onDownloadAll = vm::download,
+                                onOpenAlbum = { openAlbum(it.source, it.id, it.name) },
+                                onOpenSongs = { title, songs -> stack.add(Screen.Songs(title, songs)) },
+                                onRetry = { cloud.openArtist(top.source, top.id, force = true) },
+                            )
+                            is Screen.Album -> AlbumContent(
+                                name = top.name,
+                                load = albumPages["${top.source.key}:${top.id}"],
+                                currentMediaId = player.mediaId,
+                                contentPadding = padding,
+                                actions = actions,
+                                onPlay = play,
+                                onShuffle = vm::shuffleAll,
+                                onDownloadAll = vm::download,
+                                onOpenArtist = { src, id, name -> openArtist(src, id, name) },
+                                onRetry = { cloud.openAlbum(top.source, top.id, force = true) },
+                            )
+                            Screen.Downloads -> DownloadsContent(
+                                items = downloads,
+                                tasks = downloadTasks,
+                                currentMediaId = player.mediaId,
+                                contentPadding = padding,
+                                actions = actions,
+                                onPlay = play,
+                                onShuffle = vm::shuffleAll,
+                                onDelete = vm::deleteDownload,
+                                onDeleteAll = vm::deleteAllDownloads,
+                                onCancel = vm::cancelDownload,
+                                onCancelAll = vm::cancelAllDownloads,
+                                onRetry = vm::retryDownloads,
+                                titleOf = vm::downloadTitle,
+                            )
                             is Screen.Login -> LoginContent(cloud, top.source, padding, onDone = { stack.remove(top) })
                             is Screen.Group -> SongCollectionContent(top.group.title, top.group.subtitle, top.group.songs, player.mediaId, padding, actions, play, vm::shuffleAll)
                             is Screen.Local -> {
@@ -240,7 +330,10 @@ fun KlangApp(
                                 SongCollectionContent("最近播放", "${recent.size} 首", recent, player.mediaId, padding, actions, play, vm::shuffleAll)
                             }
                             is Screen.Songs -> SongCollectionContent(top.title, "${top.songs.size} 首", top.songs, player.mediaId, padding, actions, play, vm::shuffleAll)
-                            Screen.Settings -> SettingsContent(cloud, vm.settings, padding, openLogin, vm::refreshLibrary, vm::clearCloudCache)
+                            Screen.Settings -> SettingsContent(
+                                cloud, vm.settings, padding, openLogin, vm::refreshLibrary, vm::clearCloudCache,
+                                downloadCount = downloads.size, onDownloads = { stack.add(Screen.Downloads) },
+                            )
                             Screen.Stats -> StatsContent(vm, padding, onPlay = play)
                             Screen.Effects -> EffectsContent(vm, padding)
                         }
@@ -293,7 +386,12 @@ fun KlangApp(
                                 onOpenSettings = onOpenSettings,
                                 onRetry = vm::refreshLibrary,
                             )
-                            Tab.Search -> SearchContent(cloud, player.mediaId, padding, actions, play)
+                            Tab.Search -> SearchContent(
+                                cloud, player.mediaId, padding, actions, play,
+                                onOpenArtist = { openArtist(it.source, it.id, it.name) },
+                                onOpenAlbum = { openAlbum(it.source, it.id, it.name) },
+                                onOpenPlaylist = openPlaylist,
+                            )
                             Tab.Me -> MeContent(
                                 neteaseAccount = neAcc,
                                 qqAccount = qqAcc,
@@ -308,6 +406,8 @@ fun KlangApp(
                                 onLocalMusic = { tab = Tab.Library },
                                 onStats = { stack.add(Screen.Stats) },
                                 onEffects = { stack.add(Screen.Effects) },
+                                downloadCount = downloads.size,
+                                onDownloads = { stack.add(Screen.Downloads) },
                             )
                         }
                     }
@@ -383,6 +483,8 @@ fun KlangApp(
                         tab = Tab.Search
                     },
                     onOpenEffects = { stack.add(Screen.Effects) },
+                    onArtist = openArtistOf,
+                    onAlbum = openAlbumOf,
                 )
             }
         }
@@ -500,18 +602,32 @@ private fun SubScreen(
     actions: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit,
     snackbar: SnackbarHostState,
     bottomSpace: androidx.compose.ui.unit.Dp,
+    /** 详情页：页头里已经有大标题，标题栏只在内容滚上去之后才淡入显示这个名字（iOS 式）。 */
+    scrollTitle: String = "",
     content: @Composable (PaddingValues) -> Unit,
 ) {
     val bg = MaterialTheme.colorScheme.background
+    val scroll = TopAppBarDefaults.pinnedScrollBehavior()
     Scaffold(
+        modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
         containerColor = bg,
         snackbarHost = { SnackbarHost(snackbar, Modifier.padding(bottom = bottomSpace)) },
         topBar = {
             TopAppBar(
-                title = { Text(title, maxLines = 1) },
+                title = {
+                    if (title.isNotEmpty()) Text(title, maxLines = 1)
+                    else if (scrollTitle.isNotEmpty()) Text(
+                        scrollTitle,
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.graphicsLayer { alpha = scroll.state.overlappedFraction },
+                    )
+                },
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回") } },
                 actions = actions,
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = bg),
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = bg, scrolledContainerColor = bg),
+                scrollBehavior = scroll,
             )
         },
     ) { padding ->

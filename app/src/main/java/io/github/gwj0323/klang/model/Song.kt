@@ -40,6 +40,14 @@ data class Song(
     val dateAdded: Long = 0,
     val folder: String? = null,
     val fileName: String? = null,
+    /** 云端：第一位歌手的 ID（QQ 为 singer mid），点歌手名跳歌手页用。 */
+    val artistId: String? = null,
+    /** 云端：专辑 ID（QQ 为 album mid），点专辑名跳专辑页用。 */
+    val cloudAlbumId: String? = null,
+    /** 需要会员才能完整播放。 */
+    val vip: Boolean = false,
+    /** 平台没有版权 / 已下架，放不了。 */
+    val unavailable: Boolean = false,
 ) {
     /** 全局唯一键，也是播放队列里的 mediaId。 */
     val key: String get() = "${source.key}:$id"
@@ -59,6 +67,10 @@ data class Song(
         if (dateAdded != 0L) put("da", dateAdded)
         folder?.let { put("f", it) }
         fileName?.let { put("fn", it) }
+        artistId?.let { put("ari", it) }
+        cloudAlbumId?.let { put("ali", it) }
+        if (vip) put("vip", true)
+        if (unavailable) put("na", true)
     }
 
     val isLocal: Boolean get() = source == SongSource.LOCAL
@@ -88,6 +100,13 @@ data class Song(
             localUri?.let { putString(EXTRA_LOCAL_URI, it.toString()) }
             putLong(EXTRA_ALBUM_ID, albumId)
             mediaMid?.let { putString(EXTRA_MEDIA_MID, it) }
+            // 原始歌名 / 歌手：通知栏显示歌词时标题会被换成当前歌词，界面仍要拿到真正的歌名
+            putString(EXTRA_TITLE, title)
+            putString(EXTRA_ARTIST, artist)
+            putString(EXTRA_ALBUM, album)
+            artistId?.let { putString(EXTRA_ARTIST_ID, it) }
+            cloudAlbumId?.let { putString(EXTRA_CLOUD_ALBUM_ID, it) }
+            putBoolean(EXTRA_VIP, vip)
         }
         return MediaItem.Builder()
             .setMediaId(key)
@@ -117,6 +136,12 @@ data class Song(
         const val EXTRA_LOCAL_URI = "klang.local_uri"
         const val EXTRA_ALBUM_ID = "klang.album_id"
         const val EXTRA_MEDIA_MID = "klang.media_mid"
+        const val EXTRA_TITLE = "klang.title"
+        const val EXTRA_ARTIST = "klang.artist"
+        const val EXTRA_ALBUM = "klang.album"
+        const val EXTRA_ARTIST_ID = "klang.artist_id"
+        const val EXTRA_CLOUD_ALBUM_ID = "klang.cloud_album_id"
+        const val EXTRA_VIP = "klang.vip"
 
         fun fromJson(o: org.json.JSONObject): Song? {
             val source = SongSource.of(o.optString("s")) ?: return null
@@ -136,6 +161,10 @@ data class Song(
                 dateAdded = o.optLong("da"),
                 folder = opt("f"),
                 fileName = opt("fn"),
+                artistId = opt("ari"),
+                cloudAlbumId = opt("ali"),
+                vip = o.optBoolean("vip"),
+                unavailable = o.optBoolean("na"),
             )
         }
 
@@ -148,14 +177,17 @@ data class Song(
             return Song(
                 source = source,
                 id = id,
-                title = md.title?.toString().orEmpty(),
-                artist = md.artist?.toString().orEmpty(),
-                album = md.albumTitle?.toString().orEmpty(),
+                title = ex.getString(EXTRA_TITLE) ?: md.title?.toString().orEmpty(),
+                artist = ex.getString(EXTRA_ARTIST) ?: md.artist?.toString().orEmpty(),
+                album = ex.getString(EXTRA_ALBUM) ?: md.albumTitle?.toString().orEmpty(),
                 durationMs = ex.getLong(EXTRA_DURATION),
                 coverUrl = ex.getString(EXTRA_COVER),
                 localUri = ex.getString(EXTRA_LOCAL_URI)?.toUri(),
                 albumId = ex.getLong(EXTRA_ALBUM_ID),
                 mediaMid = ex.getString(EXTRA_MEDIA_MID),
+                artistId = ex.getString(EXTRA_ARTIST_ID),
+                cloudAlbumId = ex.getString(EXTRA_CLOUD_ALBUM_ID),
+                vip = ex.getBoolean(EXTRA_VIP),
             )
         }
     }
@@ -173,6 +205,37 @@ data class CloudPlaylist(
     /** 卡片副标题：排行榜前三首、播放量等。 */
     val subtitle: String = "",
 )
+
+/** 云端歌手。 */
+data class Artist(
+    val source: SongSource,
+    val id: String,
+    val name: String,
+    val picUrl: String?,
+    val songCount: Int = 0,
+    val albumCount: Int = 0,
+    val brief: String = "",
+)
+
+/** 云端专辑。 */
+data class Album(
+    val source: SongSource,
+    val id: String,
+    val name: String,
+    val artist: String,
+    val artistId: String? = null,
+    val coverUrl: String?,
+    /** 发行日期（yyyy-MM-dd，可能为空）。 */
+    val publishDate: String = "",
+    val trackCount: Int = 0,
+    val description: String = "",
+)
+
+/** 歌手页：简介 + 热门歌曲 + 专辑。 */
+data class ArtistPage(val artist: Artist, val hotSongs: List<Song>, val albums: List<Album>)
+
+/** 专辑页：专辑信息 + 曲目。 */
+data class AlbumPage(val album: Album, val songs: List<Song>)
 
 /** 歌词三件套：主歌词（LRC / 增强 LRC）、翻译、罗马音。 */
 data class LyricBundle(val lrc: String, val trans: String = "", val roma: String = "") {

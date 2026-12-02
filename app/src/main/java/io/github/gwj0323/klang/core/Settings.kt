@@ -38,6 +38,21 @@ class Settings(context: Context) {
 
     val qqNickname = string("qq_nick", "")
 
+    /** 通知栏 / 锁屏 / 车载蓝牙的标题显示当前歌词（类似“状态栏歌词”）。 */
+    val lyricsInNotification = bool("lyrics_in_notification", false)
+
+    /** 队列播完后自动续播相似歌曲。 */
+    val autoContinue = bool("auto_continue", true)
+
+    /** 搜索历史（换行分隔，最近的在前）。 */
+    val searchHistory = string("search_history", "")
+
+    /** 操作触感反馈。 */
+    val haptics = bool("haptics", true)
+
+    /** 界面强调色跟随当前歌曲封面。 */
+    val coverTheme = bool("cover_theme", true)
+
     inner class Pref<T>(
         private val key: String,
         initial: T,

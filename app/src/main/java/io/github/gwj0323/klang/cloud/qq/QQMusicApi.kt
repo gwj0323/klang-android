@@ -15,11 +15,17 @@ import io.github.gwj0323.klang.cloud.qq.QQMusicClient.Companion.jsonArrayOf
 import io.github.gwj0323.klang.cloud.str
 import io.github.gwj0323.klang.core.SecureStore
 import io.github.gwj0323.klang.core.Settings
+import io.github.gwj0323.klang.model.Album
+import io.github.gwj0323.klang.model.AlbumPage
+import io.github.gwj0323.klang.model.Artist
+import io.github.gwj0323.klang.model.ArtistPage
 import io.github.gwj0323.klang.model.CloudPlaylist
 import io.github.gwj0323.klang.model.LyricBundle
 import io.github.gwj0323.klang.model.Song
 import io.github.gwj0323.klang.model.SongSource
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -212,6 +218,7 @@ class QQMusicApi(
             midRx.matches(singerMid) -> "https://y.gtimg.cn/music/photo_new/T001R500x500M000$singerMid.jpg"
             else -> null
         }
+        val pay = s.obj("pay")
         Song(
             source = SongSource.QQ,
             id = mid,
@@ -221,7 +228,142 @@ class QQMusicApi(
             durationMs = s.int("interval") * 1000L,
             coverUrl = cover,
             mediaMid = mediaMid,
+            artistId = singerMid.takeIf(midRx::matches),
+            cloudAlbumId = albumMid.takeIf(midRx::matches),
+            vip = pay.int("pay_play") == 1,
         )
+    }
+
+    // ---------------- 歌手 / 专辑 ----------------
+
+    private fun singerPic(mid: String, size: Int = 500) = "https://y.gtimg.cn/music/photo_new/T001R${size}x${size}M000$mid.jpg"
+    private fun albumPic(mid: String, size: Int = 500) = "https://y.gtimg.cn/music/photo_new/T002R${size}x${size}M000$mid.jpg"
+
+    suspend fun artistPage(mid: String): ArtistPage = coroutineScope {
+        if (!midRx.matches(mid)) throw java.io.IOException("歌手 ID 无效")
+        val songs = async {
+            runCatching { cgi("musichall.song_list_server", "GetSingerSongList", JSONObject().put("singerMid", mid).put("order", 1).put("begin", 0).put("num", 50)) }.getOrNull()
+        }
+        val albums = async {
+            runCatching {
+                cgi("music.musichallAlbum.AlbumListServer", "GetAlbumList", JSONObject().put("singerMid", mid).put("order", 0).put("begin", 0).put("num", 60).put("songNumTag", 0).put("singerID", 0))
+            }.getOrNull()
+        }
+        val info = async {
+            runCatching {
+                cgi(
+                    "music.musichallSinger.SingerInfoInter", "GetSingerDetail",
+                    JSONObject().put("singer_mids", JSONArray().put(mid)).put("ex_singer", 1).put("wiki_singer", 1).put("group_singer", 0).put("pic", 1).put("photos", 0),
+                )
+            }.getOrNull()
+        }
+        val s = songs.await()
+        val a = albums.await()
+        val i = info.await().obj("data").arr("singer_list").objects().firstOrNull()
+        if (!s.ok() && !a.ok()) throw java.io.IOException("歌手信息加载失败")
+        val wiki = i.str("wiki").orEmpty()
+        val desc = Regex("<desc><!\\[CDATA\\[(.*?)]]></desc>", RegexOption.DOT_MATCHES_ALL).find(wiki)?.groupValues?.get(1).orEmpty().trim()
+        val albumList = a.obj("data").arr("albumList").objects().mapNotNull { o ->
+            val am = o.str("albumMid")?.takeIf(midRx::matches) ?: return@mapNotNull null
+            Album(SongSource.QQ, am, o.str("albumName") ?: return@mapNotNull null, o.str("singerName").orEmpty(), mid, albumPic(am, 300), o.str("publishDate").orEmpty(), o.int("totalNum"))
+        }
+        val artist = Artist(
+            source = SongSource.QQ,
+            id = mid,
+            name = i.obj("basic_info").str("name") ?: "未知歌手",
+            picUrl = singerPic(mid, 500),
+            songCount = s.obj("data").int("totalNum"),
+            albumCount = a.obj("data").int("total"),
+            brief = desc,
+        )
+        ArtistPage(artist, parseSongs(s.obj("data").arr("songList").objects().mapNotNull { it.obj("songInfo") }), albumList)
+    }
+
+    suspend fun artistTopSongs(mid: String): List<Song> {
+        if (!midRx.matches(mid)) return emptyList()
+        val r = cgi("musichall.song_list_server", "GetSingerSongList", JSONObject().put("singerMid", mid).put("order", 1).put("begin", 0).put("num", 30))
+        return if (r.ok()) parseSongs(r.obj("data").arr("songList").objects().mapNotNull { it.obj("songInfo") }) else emptyList()
+    }
+
+    suspend fun albumPage(mid: String): AlbumPage = coroutineScope {
+        if (!midRx.matches(mid)) throw java.io.IOException("专辑 ID 无效")
+        val info = async { runCatching { cgi("music.musichallAlbum.AlbumInfoServer", "GetAlbumDetail", JSONObject().put("albumMid", mid)) }.getOrNull() }
+        val list = async {
+            runCatching { cgi("music.musichallAlbum.AlbumSongList", "GetAlbumSongList", JSONObject().put("albumMid", mid).put("begin", 0).put("num", 100).put("order", 2)) }.getOrNull()
+        }
+        val d = info.await().obj("data")
+        val l = list.await()
+        if (!l.ok()) throw java.io.IOException("专辑加载失败")
+        val songs = parseSongs(l.obj("data").arr("songList").objects().mapNotNull { it.obj("songInfo") })
+        val basic = d.obj("basicInfo")
+        val singer = d.obj("singer").arr("singerList").objects().firstOrNull()
+        val album = Album(
+            source = SongSource.QQ,
+            id = mid,
+            name = basic.str("albumName") ?: songs.firstOrNull()?.album ?: "未知专辑",
+            artist = singer.str("name") ?: songs.firstOrNull()?.artist.orEmpty(),
+            artistId = singer.str("mid"),
+            coverUrl = albumPic(mid, 500),
+            publishDate = basic.str("publishDate").orEmpty(),
+            trackCount = l.obj("data").int("totalNum").takeIf { it > 0 } ?: songs.size,
+            description = basic.str("desc").orEmpty().trim(),
+        )
+        AlbumPage(album, songs)
+    }
+
+    // ---------------- 分类搜索 / 热搜 ----------------
+
+    /** search_type：0 单曲、1 歌手、2 专辑、3 歌单。偶发 2001 时退避重试。 */
+    private suspend fun searchBody(keyword: String, type: Int, limit: Int): JSONObject? {
+        val kw = keyword.trim()
+        if (kw.isEmpty()) return null
+        repeat(4) { attempt ->
+            val r = cgi(
+                "music.search.SearchCgiService", "DoSearchForQQMusicDesktop",
+                JSONObject().put("num_per_page", limit.coerceIn(1, 60)).put("page_num", 1).put("query", kw)
+                    .put("search_type", type).put("searchid", Random.nextLong(1, Long.MAX_VALUE).toString()).put("grp", 1),
+                desktop = true,
+            )
+            if (r.ok()) return r.obj("data").obj("body")
+            delay(500L * (attempt + 1))
+        }
+        throw java.io.IOException("QQ 音乐搜索繁忙，请稍后再试")
+    }
+
+    suspend fun searchArtists(keyword: String, limit: Int = 30): List<Artist> =
+        searchBody(keyword, 1, limit).obj("singer").arr("list").objects().mapNotNull { o ->
+            val mid = o.str("singerMID")?.takeIf(midRx::matches) ?: return@mapNotNull null
+            Artist(SongSource.QQ, mid, o.str("singerName") ?: return@mapNotNull null, singerPic(mid, 300), o.int("songNum"), o.int("albumNum"))
+        }
+
+    suspend fun searchAlbums(keyword: String, limit: Int = 30): List<Album> =
+        searchBody(keyword, 2, limit).obj("album").arr("list").objects().mapNotNull { o ->
+            val mid = o.str("albumMID")?.takeIf(midRx::matches) ?: return@mapNotNull null
+            Album(
+                SongSource.QQ, mid, o.str("albumName") ?: return@mapNotNull null, o.str("singerName").orEmpty(),
+                o.str("singerMID"), albumPic(mid, 300), o.str("publicTime").orEmpty(), o.int("song_count"),
+            )
+        }
+
+    suspend fun searchPlaylists(keyword: String, limit: Int = 30): List<CloudPlaylist> =
+        searchBody(keyword, 3, limit).obj("songlist").arr("list").objects().mapNotNull { o ->
+            val id = o.str("dissid") ?: return@mapNotNull null
+            val n = o.long("listennum")
+            CloudPlaylist(
+                source = SongSource.QQ,
+                id = id,
+                name = o.str("dissname") ?: return@mapNotNull null,
+                trackCount = o.int("song_count"),
+                coverUrl = o.str("imgurl")?.replace("http://", "https://")?.takeIf(NetGuard::isQQ),
+                subtitle = listOfNotNull(o.obj("creator").str("name"), if (n >= 10_000) "${n / 10_000}万次播放" else null).joinToString(" · "),
+            )
+        }
+
+    suspend fun hotSearches(): List<String> {
+        val r = runCatching {
+            cgi("music.musicsearch.HotkeyService", "GetHotkeyForQQMusicMobile", JSONObject().put("searchid", Random.nextLong(1, 99999999).toString()).put("remoteplace", "txt.miniapp.wxada7aab80ba27074"))
+        }.getOrNull()
+        return if (r.ok()) r.obj("data").arr("vec_hotkey").objects().mapNotNull { it.str("title") } else emptyList()
     }
 
     // ---------------- 歌词 ----------------

@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name" translatable="false">Klang</string>
+    <string name="widget_label">Klang 播放控制</string>
+    <string name="widget_idle">未在播放</string>
     <string name="search_hint">搜索歌曲、歌手、专辑</string>
     <string name="action_search">搜索</string>
     <string name="action_close_search">关闭搜索</string>

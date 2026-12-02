@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- 崩溃日志、歌词分享卡片等临时分享文件 -->
+    <cache-path name="share" path="share/" />
+</paths>

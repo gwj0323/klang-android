@@ -12,7 +12,9 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.runtime.getValue
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.util.UnstableApi
 import io.github.gwj0323.klang.ui.KlangApp
 import io.github.gwj0323.klang.ui.theme.KlangTheme
@@ -41,7 +43,12 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            KlangTheme {
+            // 强调色跟随当前歌曲封面（设置里可关）
+            val coverTheme by vm.settings.coverTheme.flow.collectAsStateWithLifecycle()
+            val player by vm.player.collectAsStateWithLifecycle()
+            val palette = io.github.gwj0323.klang.ui.rememberCoverPalette(player.song)
+            val seed = palette.takeIf { coverTheme && player.song != null && it != io.github.gwj0323.klang.ui.CoverPalette.DEFAULT }?.accent
+            KlangTheme(seed = seed) {
                 KlangApp(
                     vm = vm,
                     cloud = cloud,
