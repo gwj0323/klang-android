@@ -238,8 +238,66 @@ class NeteaseApi(
                 name = pl.str("name") ?: return@mapNotNull null,
                 trackCount = pl.int("trackCount"),
                 coverUrl = pl.str("picUrl")?.takeIf(NetGuard::isNetease)?.let { thumb(it, 300) },
+                subtitle = playCountText(pl.optLong("playCount")),
             )
         }
+    }
+
+    /** 热门歌单（按分类，未登录可用）。 */
+    suspend fun hotPlaylists(cat: String = "全部", limit: Int = 12): List<CloudPlaylist> {
+        val res = call("/weapi/playlist/list", JSONObject().put("cat", cat).put("order", "hot").put("limit", limit).put("offset", 0).put("total", true))
+        if (!res.ok()) return emptyList()
+        return res.arr("playlists").objects().mapNotNull { pl ->
+            val id = pl.long("id").takeIf { it != 0L } ?: return@mapNotNull null
+            CloudPlaylist(
+                source = SongSource.NETEASE,
+                id = id.toString(),
+                name = pl.str("name") ?: return@mapNotNull null,
+                trackCount = pl.int("trackCount"),
+                coverUrl = pl.str("coverImgUrl")?.takeIf(NetGuard::isNetease)?.let { thumb(it, 300) },
+                subtitle = playCountText(pl.optLong("playCount")),
+            )
+        }
+    }
+
+    /** 新歌速递（全部地区）。 */
+    suspend fun newSongs(limit: Int = 30): List<Song> {
+        val res = call("/weapi/v1/discovery/new/songs", JSONObject().put("areaId", 0).put("total", true))
+        if (!res.ok()) return emptyList()
+        return parseSongs(res.arr("data").objects().take(limit))
+    }
+
+    /** 官方排行榜：固定的几个榜单，各取封面和前三首。 */
+    suspend fun toplists(): List<CloudPlaylist> = coroutineScope {
+        TOPLISTS.map { (id, fallbackName) ->
+            async {
+                val res = call(
+                    "/weapi/v6/playlist/detail",
+                    JSONObject().put("id", id.toString()).put("offset", "0").put("total", "true").put("limit", "3").put("n", "3"),
+                )
+                if (!res.ok()) return@async null
+                val pl = res.obj("playlist")
+                val top3 = pl.arr("tracks").objects().take(3).mapIndexed { i, t ->
+                    val ar = (t.arr("ar") ?: t.arr("artists")).objects().firstOrNull()?.str("name").orEmpty()
+                    "${i + 1}. ${t.str("name").orEmpty()}" + if (ar.isNotEmpty()) " - $ar" else ""
+                }
+                CloudPlaylist(
+                    source = SongSource.NETEASE,
+                    id = id.toString(),
+                    name = pl.str("name") ?: fallbackName,
+                    trackCount = pl.int("trackCount"),
+                    coverUrl = pl.str("coverImgUrl")?.takeIf(NetGuard::isNetease)?.let { thumb(it, 300) },
+                    subtitle = top3.joinToString("\n"),
+                )
+            }
+        }.awaitAll().filterNotNull()
+    }
+
+    private fun playCountText(n: Long): String = when {
+        n >= 100_000_000 -> "%.1f亿次播放".format(n / 100_000_000.0)
+        n >= 10_000 -> "${n / 10_000}万次播放"
+        n > 0 -> "${n}次播放"
+        else -> ""
     }
 
     suspend fun dailyRecommend(): List<Song> {
@@ -408,6 +466,14 @@ class NeteaseApi(
 
     companion object {
         private const val KEY_COOKIES = "netease_cookies"
+
+        /** 官方榜单：飙升榜、新歌榜、热歌榜、原创榜。 */
+        private val TOPLISTS = listOf(
+            19723756L to "飙升榜",
+            3779629L to "新歌榜",
+            3778678L to "热歌榜",
+            2884035L to "原创榜",
+        )
 
         /** 网易云图片地址后加 ?param=宽y高 可直接取缩略图。 */
         fun thumb(url: String, size: Int) = url.substringBefore('?') + "?param=${size}y$size"

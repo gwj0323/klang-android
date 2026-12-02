@@ -53,6 +53,7 @@ class ListCache(context: Context) {
                     trackCount = o.optInt("c"),
                     coverUrl = o.optString("cv").ifEmpty { null },
                     isLiked = o.optBoolean("l"),
+                    subtitle = o.optString("sub"),
                 )
             }
         }.getOrNull()?.takeIf { it.isNotEmpty() }
@@ -63,7 +64,7 @@ class ListCache(context: Context) {
         JSONArray().apply {
             list.forEach {
                 put(JSONObject().put("s", it.source.key).put("id", it.id).put("n", it.name).put("c", it.trackCount)
-                    .put("cv", it.coverUrl.orEmpty()).put("l", it.isLiked))
+                    .put("cv", it.coverUrl.orEmpty()).put("l", it.isLiked).put("sub", it.subtitle))
             }
         }.toString(),
     )

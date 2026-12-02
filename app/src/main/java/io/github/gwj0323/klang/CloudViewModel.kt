@@ -42,6 +42,12 @@ data class HomeState(
     val qqPlaylists: Load<List<CloudPlaylist>> = Load.Idle,
     /** 推荐歌单（网易云，未登录也有）。 */
     val recommendPlaylists: Load<List<CloudPlaylist>> = Load.Idle,
+    /** 官方排行榜（带前三首）。 */
+    val toplists: Load<List<CloudPlaylist>> = Load.Idle,
+    /** 热门歌单。 */
+    val hotPlaylists: Load<List<CloudPlaylist>> = Load.Idle,
+    /** 新歌速递。 */
+    val newSongs: Load<List<Song>> = Load.Idle,
 )
 
 data class QrUi(
@@ -109,6 +115,17 @@ class CloudViewModel(app: Application) : AndroidViewModel(app) {
         val recKey = "netease_recpl_${today()}_${if (netease.isLoggedIn) "u" else "g"}"
         refreshInto({ cache.playlists(recKey) }, { netease.recommendPlaylists() }, { cache.savePlaylists(recKey, it) }) { r ->
             _home.update { it.copy(recommendPlaylists = r) }
+        }
+        // 公共内容：不分登录与否，按天缓存
+        val d = today()
+        refreshInto({ cache.playlists("netease_top_$d") }, { netease.toplists().ifEmpty { error("排行榜加载失败") } }, { cache.savePlaylists("netease_top_$d", it) }) { r ->
+            _home.update { it.copy(toplists = r) }
+        }
+        refreshInto({ cache.playlists("netease_hot_$d") }, { netease.hotPlaylists() }, { cache.savePlaylists("netease_hot_$d", it) }) { r ->
+            _home.update { it.copy(hotPlaylists = r) }
+        }
+        refreshInto({ cache.songs("netease_new_$d") }, { netease.newSongs() }, { cache.saveSongs("netease_new_$d", it) }) { r ->
+            _home.update { it.copy(newSongs = r) }
         }
         if (!netease.isLoggedIn) {
             _home.update { it.copy(neteaseDaily = Load.Idle, neteasePlaylists = Load.Idle) }

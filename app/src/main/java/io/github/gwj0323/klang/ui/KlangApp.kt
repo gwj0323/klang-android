@@ -189,8 +189,8 @@ fun KlangApp(
                                     androidx.compose.animation.slideOutHorizontally(spec) { it })
                                     .apply { targetContentZIndex = -1f }
                             // 切换标签：旧页先淡出，新页再淡入，两页不同时出现
-                            else -> fadeIn(androidx.compose.animation.core.tween(160, delayMillis = 110)) togetherWith
-                                fadeOut(androidx.compose.animation.core.tween(110))
+                            else -> fadeIn(androidx.compose.animation.core.tween(140, delayMillis = 70)) togetherWith
+                                fadeOut(androidx.compose.animation.core.tween(70))
                         }
                     },
                     contentKey = { navKey(it) },

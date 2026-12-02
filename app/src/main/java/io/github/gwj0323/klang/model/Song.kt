@@ -170,6 +170,8 @@ data class CloudPlaylist(
     val coverUrl: String?,
     /** “我喜欢的音乐” / “我喜欢”。 */
     val isLiked: Boolean = false,
+    /** 卡片副标题：排行榜前三首、播放量等。 */
+    val subtitle: String = "",
 )
 
 /** 歌词三件套：主歌词（LRC / 增强 LRC）、翻译、罗马音。 */

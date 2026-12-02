@@ -16,30 +16,38 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyHorizontalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed as gridItemsIndexed
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Radar
 import androidx.compose.material.icons.filled.Radio
-import androidx.compose.material.icons.filled.Today
-import androidx.compose.material3.Card
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import io.github.gwj0323.klang.HomeState
 import io.github.gwj0323.klang.Load
@@ -49,8 +57,9 @@ import io.github.gwj0323.klang.model.SongSource
 import java.util.Calendar
 
 /**
- * 首页：推荐入口（每日推荐 / 私人 FM / 雷达推荐，点进去是独立的列表页，不在首页重复列一遍）、
- * 推荐歌单、最近播放。自己的歌单在“我的”里，这里不重复。
+ * 首页信息流（参考 Melodia）：
+ * 每日推荐聚焦卡 → 为你定制（私人 FM / 雷达）→ 最近播放 → 推荐歌单 → 排行榜 → 新歌速递 → 热门歌单。
+ * 公共内容（排行榜、新歌、热门歌单）不登录也有，首页不会空。各块先显示缓存，加载中显示骨架占位。
  */
 @Composable
 fun HomeContent(
@@ -67,75 +76,42 @@ fun HomeContent(
 ) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding) {
         if (!neteaseLoggedIn && !qqLoggedIn) {
-            item(key = "login") {
-                Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), shape = RoundedCornerShape(20.dp)) {
-                    Column(Modifier.padding(20.dp)) {
-                        Text("登录云端账号", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            "登录后可以使用每日推荐、私人 FM，并同步你的歌单。",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Spacer(Modifier.height(12.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            FilledTonalButton(onClick = { onLogin(SongSource.NETEASE) }) { Text("网易云音乐") }
-                            FilledTonalButton(onClick = { onLogin(SongSource.QQ) }) { Text("QQ 音乐") }
+            item(key = "login", contentType = "login") { LoginBanner(onLogin) }
+        }
+
+        // 每日推荐聚焦卡
+        val daily = (home.neteaseDaily as? Load.Done)?.value.orEmpty()
+        if (daily.isNotEmpty()) {
+            item(key = "daily", contentType = "daily") {
+                DailySpotlight(daily, onOpen = { onOpenSongs("每日推荐", daily) }, onPlay = { onPlay(daily, 0) })
+            }
+        }
+
+        // 为你定制
+        val radar = (home.qqRadar as? Load.Done)?.value.orEmpty()
+        if (neteaseLoggedIn || radar.isNotEmpty()) {
+            item(key = "foryou", contentType = "foryou") {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (neteaseLoggedIn) {
+                        QuickTile("私人 FM", "猜你喜欢，一直放", Icons.Default.Radio, listOf(Color(0xFF3E63DD), Color(0xFF6E56CF)), Modifier.weight(1f), onPersonalFm)
+                    }
+                    if (radar.isNotEmpty()) {
+                        QuickTile("雷达推荐", "QQ 音乐 · ${radar.size} 首", Icons.Default.Radar, listOf(Color(0xFF12A594), Color(0xFF0D74CE)), Modifier.weight(1f)) {
+                            onOpenSongs("雷达推荐", radar)
                         }
                     }
                 }
             }
         }
 
-        // 推荐入口
-        val cards = buildList {
-            if (neteaseLoggedIn) {
-                val daily = (home.neteaseDaily as? Load.Done)?.value.orEmpty()
-                add(Feature("每日推荐", "${Calendar.getInstance().get(Calendar.DAY_OF_MONTH)} 日 · ${daily.size} 首", Icons.Default.Today, listOf(Color(0xFFE5484D), Color(0xFFB4235B))) {
-                    if (daily.isNotEmpty()) onOpenSongs("每日推荐", daily)
-                })
-                add(Feature("私人 FM", "猜你喜欢", Icons.Default.Radio, listOf(Color(0xFF3E63DD), Color(0xFF5B3FD6)), onPersonalFm))
-            }
-            if (qqLoggedIn) {
-                val radar = (home.qqRadar as? Load.Done)?.value.orEmpty()
-                add(Feature("雷达推荐", "QQ 音乐 · ${radar.size} 首", Icons.Default.Radar, listOf(Color(0xFF12A594), Color(0xFF0D74CE))) {
-                    if (radar.isNotEmpty()) onOpenSongs("雷达推荐", radar)
-                })
-            }
-        }
-        if (cards.isNotEmpty()) {
-            item(key = "features") {
-                LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    items(cards, key = { it.title }) { FeatureCard(it) }
-                }
-            }
-        }
-
-        // 推荐歌单
-        when (val r = home.recommendPlaylists) {
-            is Load.Done -> if (r.value.isNotEmpty()) {
-                item(key = "rec-title") { SectionTitle("推荐歌单") }
-                item(key = "rec") {
-                    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        items(r.value, key = { it.id }) { p -> PlaylistCard(p) { onOpenPlaylist(p) } }
-                    }
-                }
-            }
-            Load.Loading -> {
-                item(key = "rec-title") { SectionTitle("推荐歌单") }
-                item(key = "rec-loading") { LoadingBox(Modifier.fillMaxWidth().height(180.dp)) }
-            }
-            else -> Unit
-        }
-
         // 最近播放
         if (recent.isNotEmpty()) {
-            item(key = "recent-title") { SectionTitle("最近播放", action = "全部播放" to { onPlay(recent, 0) }) }
-            item(key = "recent") {
+            item(key = "recent-title", contentType = "title") { SectionTitle("最近播放", action = "全部播放" to { onPlay(recent, 0) }) }
+            item(key = "recent", contentType = "row") {
                 LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     itemsIndexed(recent.take(20), key = { _, s -> s.key }) { i, s ->
-                        Column(Modifier.width(120.dp).bouncyClick(pressedScale = 0.95f) { onPlay(recent, i) }) {
-                            SongArtwork(s, RoundedCornerShape(14.dp), Modifier.size(120.dp))
+                        Column(Modifier.width(112.dp).bouncyClick(pressedScale = 0.95f) { onPlay(recent, i) }) {
+                            SongArtwork(s, RoundedCornerShape(12.dp), Modifier.size(112.dp))
                             Spacer(Modifier.height(6.dp))
                             Text(s.title, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(s.artist, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -144,37 +120,242 @@ fun HomeContent(
                 }
             }
         }
-        item(key = "end") { Spacer(Modifier.height(8.dp)) }
+
+        playlistShelf("rec", if (neteaseLoggedIn) "为你推荐的歌单" else "推荐歌单", home.recommendPlaylists, onOpenPlaylist)
+
+        // 排行榜
+        when (val r = home.toplists) {
+            is Load.Done -> if (r.value.isNotEmpty()) {
+                item(key = "top-title", contentType = "title") { SectionTitle("排行榜") }
+                item(key = "top", contentType = "row") {
+                    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        items(r.value, key = { it.id }) { p -> ChartCard(p) { onOpenPlaylist(p) } }
+                    }
+                }
+            }
+            Load.Loading -> {
+                item(key = "top-title", contentType = "title") { SectionTitle("排行榜") }
+                item(key = "top-skel", contentType = "skel") { SkeletonRow(width = 300, height = 112) }
+            }
+            else -> Unit
+        }
+
+        // 新歌速递：三行横向翻页的网格（Apple Music 式）
+        when (val r = home.newSongs) {
+            is Load.Done -> if (r.value.isNotEmpty()) {
+                val songs = r.value
+                item(key = "new-title", contentType = "title") { SectionTitle("新歌速递", action = "全部播放" to { onPlay(songs, 0) }) }
+                item(key = "new", contentType = "grid") {
+                    LazyHorizontalGrid(
+                        rows = GridCells.Fixed(3),
+                        modifier = Modifier.fillMaxWidth().height(192.dp),
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        gridItemsIndexed(songs, key = { _, s -> s.key }) { i, s -> CompactSongCell(s) { onPlay(songs, i) } }
+                    }
+                }
+            }
+            Load.Loading -> {
+                item(key = "new-title", contentType = "title") { SectionTitle("新歌速递") }
+                item(key = "new-skel", contentType = "skel") { SkeletonRow(width = 300, height = 180) }
+            }
+            else -> Unit
+        }
+
+        playlistShelf("hot", "热门歌单", home.hotPlaylists, onOpenPlaylist)
+
+        item(key = "end") { Spacer(Modifier.height(12.dp)) }
     }
 }
 
-private data class Feature(val title: String, val subtitle: String, val icon: ImageVector, val colors: List<Color>, val onClick: () -> Unit)
+/** 一排歌单卡片；加载中显示骨架。 */
+private fun androidx.compose.foundation.lazy.LazyListScope.playlistShelf(
+    key: String,
+    title: String,
+    load: Load<List<CloudPlaylist>>,
+    onOpen: (CloudPlaylist) -> Unit,
+) {
+    when (load) {
+        is Load.Done -> if (load.value.isNotEmpty()) {
+            item(key = "$key-title", contentType = "title") { SectionTitle(title) }
+            item(key = key, contentType = "row") {
+                LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    items(load.value, key = { it.id }) { p -> PlaylistCard(p) { onOpen(p) } }
+                }
+            }
+        }
+        Load.Loading -> {
+            item(key = "$key-title", contentType = "title") { SectionTitle(title) }
+            item(key = "$key-skel", contentType = "skel") { SkeletonRow(width = 140, height = 186) }
+        }
+        else -> Unit
+    }
+}
 
 @Composable
-private fun FeatureCard(f: Feature) {
+private fun LoginBanner(onLogin: (SongSource) -> Unit) {
+    Surface(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    ) {
+        Column(Modifier.padding(horizontal = 18.dp, vertical = 16.dp)) {
+            Text("登录后解锁每日推荐和私人 FM", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilledTonalButton(onClick = { onLogin(SongSource.NETEASE) }) { Text("网易云音乐") }
+                FilledTonalButton(onClick = { onLogin(SongSource.QQ) }) { Text("QQ 音乐") }
+            }
+        }
+    }
+}
+
+/** 每日推荐聚焦卡：首曲封面铺底压暗，日期、曲目串、播放按钮。 */
+@Composable
+private fun DailySpotlight(songs: List<Song>, onOpen: () -> Unit, onPlay: () -> Unit) {
+    val day = remember { Calendar.getInstance() }
+    val line = remember(songs) {
+        buildAnnotatedString {
+            withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = Color.White)) { append("${songs.size} 首") }
+            songs.take(8).forEach { append(" · "); append(it.title) }
+        }
+    }
     Box(
         Modifier
-            .size(width = 168.dp, height = 104.dp)
-            .bouncyClick(pressedScale = 0.95f, onClick = f.onClick)
-            .clip(RoundedCornerShape(20.dp))
-            .background(Brush.linearGradient(f.colors))
-            .padding(14.dp),
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .height(168.dp)
+            .bouncyClick(pressedScale = 0.97f, onClick = onOpen)
+            .clip(RoundedCornerShape(22.dp)),
     ) {
-        Icon(f.icon, null, tint = Color.White.copy(alpha = 0.9f), modifier = Modifier.size(26.dp))
-        Column(Modifier.align(Alignment.BottomStart)) {
-            Text(f.title, color = Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            Text(f.subtitle, color = Color.White.copy(alpha = 0.8f), style = MaterialTheme.typography.bodySmall)
+        SongArtwork(songs.first(), RoundedCornerShape(0.dp), Modifier.fillMaxSize(), large = true)
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.25f), Color.Black.copy(alpha = 0.78f)))))
+        Column(Modifier.fillMaxSize().padding(16.dp)) {
+            Text(
+                "${day.get(Calendar.MONTH) + 1}月${day.get(Calendar.DAY_OF_MONTH)}日",
+                color = Color.White.copy(alpha = 0.8f),
+                style = MaterialTheme.typography.labelLarge,
+            )
+            Text("每日推荐", color = Color.White, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.weight(1f))
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text(
+                    line,
+                    color = Color.White.copy(alpha = 0.78f),
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Spacer(Modifier.width(12.dp))
+                Box(
+                    Modifier.size(48.dp).bouncyClick(onClick = onPlay).clip(CircleShape).background(Color.White),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Default.PlayArrow, "播放每日推荐", tint = Color.Black, modifier = Modifier.size(28.dp))
+                }
+            }
         }
-        Icon(Icons.Default.PlayArrow, null, tint = Color.White, modifier = Modifier.align(Alignment.BottomEnd).size(26.dp))
+    }
+}
+
+@Composable
+private fun QuickTile(title: String, subtitle: String, icon: ImageVector, colors: List<Color>, modifier: Modifier, onClick: () -> Unit) {
+    Row(
+        modifier
+            .height(72.dp)
+            .bouncyClick(pressedScale = 0.95f, onClick = onClick)
+            .clip(RoundedCornerShape(18.dp))
+            .background(Brush.linearGradient(colors))
+            .padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, null, tint = Color.White, modifier = Modifier.size(26.dp))
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, color = Color.White, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            Text(subtitle, color = Color.White.copy(alpha = 0.8f), style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
     }
 }
 
 @Composable
 private fun PlaylistCard(p: CloudPlaylist, onClick: () -> Unit) {
     Column(Modifier.width(140.dp).bouncyClick(pressedScale = 0.95f, onClick = onClick)) {
-        RemoteArtwork(p.coverUrl, RoundedCornerShape(16.dp), Modifier.fillMaxWidth().aspectRatio(1f))
+        Box {
+            RemoteArtwork(p.coverUrl, RoundedCornerShape(14.dp), Modifier.fillMaxWidth().aspectRatio(1f))
+            if (p.subtitle.isNotEmpty()) {
+                Row(
+                    Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(6.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(Color.Black.copy(alpha = 0.35f))
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Default.PlayArrow, null, tint = Color.White, modifier = Modifier.size(12.dp))
+                    Text(p.subtitle.removeSuffix("次播放"), color = Color.White, style = MaterialTheme.typography.labelSmall)
+                }
+            }
+        }
         Spacer(Modifier.height(6.dp))
         Text(p.name, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis, minLines = 2)
+    }
+}
+
+/** 排行榜卡：封面 + 榜名 + 前三首。 */
+@Composable
+private fun ChartCard(p: CloudPlaylist, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .width(300.dp)
+            .height(112.dp)
+            .bouncyClick(pressedScale = 0.96f, onClick = onClick)
+            .clip(RoundedCornerShape(18.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .padding(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RemoteArtwork(p.coverUrl, RoundedCornerShape(12.dp), Modifier.size(96.dp))
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(p.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.weight(1f))
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+            }
+            Spacer(Modifier.height(4.dp))
+            p.subtitle.lines().take(3).forEach {
+                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+}
+
+/** 网格里的紧凑歌曲行（新歌速递）。 */
+@Composable
+private fun CompactSongCell(s: Song, onClick: () -> Unit) {
+    Row(
+        Modifier.width(300.dp).height(64.dp).bouncyClick(pressedScale = 0.97f, onClick = onClick),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        SongArtwork(s, RoundedCornerShape(10.dp), Modifier.size(52.dp))
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(s.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(s.artist, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+/** 骨架占位：加载中用灰色块代替转圈，页面不会跳。 */
+@Composable
+private fun SkeletonRow(width: Int, height: Int) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        repeat(3) {
+            Box(Modifier.size(width.dp, height.dp).clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh))
+        }
     }
 }
 
@@ -204,7 +385,7 @@ fun PlaylistRow(p: CloudPlaylist, onClick: () -> Unit) {
 @Composable
 fun SectionTitle(title: String, action: Pair<String, () -> Unit>? = null) {
     Row(
-        Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 18.dp, bottom = 6.dp),
+        Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 20.dp, bottom = 8.dp).height(36.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))

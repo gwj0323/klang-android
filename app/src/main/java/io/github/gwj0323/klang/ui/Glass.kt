@@ -90,7 +90,8 @@ fun Modifier.liquidGlass(shape: Shape, strong: Boolean = true): Modifier {
         effects = {
             vibrancy()
             blur(if (strong) 6.dp.toPx() else 3.dp.toPx())
-            lens(refractionHeight = 18.dp.toPx(), refractionAmount = (if (strong) 36 else 24).dp.toPx(), chromaticAberration = true)
+            // 色散要多采样三次，开销大、肉眼几乎看不出来，关掉
+            lens(refractionHeight = 18.dp.toPx(), refractionAmount = (if (strong) 36 else 24).dp.toPx(), chromaticAberration = false)
         },
         onDrawSurface = { drawRect(tint) },
         // 不画外阴影：底栏淡入淡出时，阴影会先于玻璃出现，在屏幕底部闪一下
@@ -150,20 +151,23 @@ fun GlassTabBar(
     modifier: Modifier = Modifier,
 ) {
     val scope = rememberCoroutineScope()
+    // 气泡位置（以“第几个标签”为单位的浮点数）。拖动时手指位置直接写进去，松手后弹簧动画接管
     val pos = remember { Animatable(selected.coerceAtLeast(0).toFloat()) }
     var dragging by remember { mutableStateOf(false) }
     // 外部切换（比如从别处跳到某个标签）时，气泡滑过去
     LaunchedEffect(selected) {
-        if (!dragging && selected >= 0) pos.animateTo(selected.toFloat(), spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow))
+        if (!dragging && selected >= 0) pos.animateTo(selected.toFloat(), spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessMedium))
     }
-    val barScale by animateFloatAsState(if (dragging) 1.035f else 1f, spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMediumLow), label = "bar-scale")
-    val pillScale by animateFloatAsState(if (dragging) 1.12f else 1f, spring(dampingRatio = 0.5f, stiffness = Spring.StiffnessMedium), label = "pill-scale")
+    val barScale by animateFloatAsState(if (dragging) 1.03f else 1f, spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMedium), label = "bar-scale")
+    val pillScale by animateFloatAsState(if (dragging) 1.12f else 1f, spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMedium), label = "pill-scale")
     val shape = RoundedCornerShape(50)
     val dark = isSystemInDarkTheme()
     val content = MaterialTheme.colorScheme.onSurface
     val accent = MaterialTheme.colorScheme.primary
+    val pillColor = if (dark) Color.White.copy(alpha = 0.16f) else accent.copy(alpha = 0.13f)
     val last = (items.size - 1).toFloat()
-    val active = if (dragging) pos.value.roundToInt() else selected
+    // 只有高亮的标签变了才重组；气泡逐帧移动只走绘制阶段，不触发重组
+    val active by remember(selected) { androidx.compose.runtime.derivedStateOf { if (dragging) pos.value.roundToInt() else selected } }
     val currentOnSelect by rememberUpdatedState(onSelect)
 
     BoxWithConstraints(
@@ -178,7 +182,7 @@ fun GlassTabBar(
                     fun index(x: Float) = (x / w - 0.5f).coerceIn(0f, last)
                     dragging = true
                     var x = down.position.x
-                    scope.launch { pos.animateTo(index(x), spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMedium)) }
+                    scope.launch { pos.animateTo(index(x), spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow)) }
                     while (true) {
                         val event = awaitPointerEvent()
                         val change = event.changes.firstOrNull { it.id == down.id } ?: break
@@ -186,30 +190,35 @@ fun GlassTabBar(
                         if (change.position.x != x) {
                             x = change.position.x
                             change.consume()
-                            scope.launch { pos.snapTo(index(x)) }
+                            // 跟手：高刚度、无回弹的弹簧追手指（新目标会接替上一段动画并继承速度），比逐帧硬跳更顺
+                            val t = index(x)
+                            scope.launch { pos.animateTo(t, spring(dampingRatio = 1f, stiffness = 1800f), initialVelocity = pos.velocity) }
                         }
                     }
                     dragging = false
                     val target = index(x).roundToInt()
-                    scope.launch { pos.animateTo(target.toFloat(), spring(dampingRatio = 0.68f, stiffness = Spring.StiffnessMediumLow)) }
+                    scope.launch { pos.animateTo(target.toFloat(), spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMedium), initialVelocity = pos.velocity) }
+                    // 点当前标签也回调：二级页面里点它回到该标签首页
                     currentOnSelect(target)
                 }
             },
     ) {
+        val itemWidthPx = constraints.maxWidth.toFloat() / items.size
         val itemWidth = maxWidth / items.size
-        val density = LocalDensity.current
-        // 玻璃气泡
+        // 气泡：普通的半透明胶囊（不再叠第二层折射，拖动时省掉一次整屏取样）
         if (selected >= 0 || dragging) {
             Box(
                 Modifier
-                    .offset { IntOffset(with(density) { (itemWidth * pos.value).roundToPx() }, 0) }
                     .width(itemWidth)
                     .fillMaxHeight()
+                    .graphicsLayer {
+                        translationX = itemWidthPx * pos.value
+                        scaleX = pillScale
+                        scaleY = pillScale
+                    }
                     .padding(5.dp)
-                    .graphicsLayer { scaleX = pillScale; scaleY = pillScale }
                     .clip(shape)
-                    .liquidGlass(shape, strong = false)
-                    .background(accent.copy(alpha = if (dark) 0.22f else 0.14f)),
+                    .background(pillColor),
             )
         }
         Row(Modifier.fillMaxSize()) {

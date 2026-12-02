@@ -11,8 +11,8 @@ android {
         applicationId = "io.github.gwj0323.klang"
         minSdk = 29
         targetSdk = 37
-        versionCode = 8
-        versionName = "0.4.2"
+        versionCode = 9
+        versionName = "0.5.0"
     }
 
     buildTypes {
@@ -20,6 +20,8 @@ android {
             applicationIdSuffix = ".debug"
         }
         release {
+            // 测试分发阶段用调试证书签名，可以直接安装；正式上架前再换成独立的发布证书
+            signingConfig = signingConfigs.getByName("debug")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
