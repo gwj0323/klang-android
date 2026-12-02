@@ -1,6 +1,6 @@
 package io.github.gwj0323.klang.cloud.netease
 
-import android.util.Base64
+import java.util.Base64
 import okhttp3.FormBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -30,7 +30,7 @@ internal object NeteaseCrypto {
             SecretKeySpec(key.toByteArray(Charsets.UTF_8), "AES"),
             IvParameterSpec(AES_IV.toByteArray(Charsets.UTF_8)),
         )
-        return Base64.encodeToString(cipher.doFinal(plain.toByteArray(Charsets.UTF_8)), Base64.NO_WRAP)
+        return Base64.getEncoder().encodeToString(cipher.doFinal(plain.toByteArray(Charsets.UTF_8)))
     }
 
     fun weapi(json: String): Map<String, String> = mapOf(

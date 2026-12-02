@@ -79,6 +79,45 @@ class PlaybackService : MediaSessionService() {
             .build()
         recorder = SessionRecorder(g, player).also { it.start() }
         player.addAnalyticsListener(SignalPathListener(this, g.dsp))
+        player.addListener(ErrorSkipper(player))
+    }
+
+    /**
+     * 播放出错时：把根本原因告诉界面，并跳到下一首。连续失败 3 首就停下，
+     * 免得一个几百首的歌单因为同一个原因（比如没登录）被一路跳到底。
+     */
+    private inner class ErrorSkipper(private val player: ExoPlayer) : androidx.media3.common.Player.Listener {
+        private var consecutive = 0
+
+        override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+            graph.playbackErrors.tryEmit("无法播放：" + rootCause(error))
+            consecutive++
+            if (consecutive < 3 && player.hasNextMediaItem()) {
+                player.seekToNextMediaItem()
+                player.prepare()
+                player.play()
+            } else if (consecutive >= 3) {
+                graph.playbackErrors.tryEmit("连续 3 首无法播放，已停止")
+                consecutive = 0
+            }
+        }
+
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            if (isPlaying) consecutive = 0
+        }
+
+        private fun rootCause(e: Throwable): String {
+            val chain = generateSequence(e) { it.cause }.toList()
+            // 优先用我们自己写的中文说明（比如“需要登录或会员”）
+            chain.firstNotNullOfOrNull { t -> t.message?.takeIf { m -> m.any { it.code > 127 } } }?.let { return it }
+            val root = chain.last()
+            return when (root) {
+                is java.net.UnknownHostException -> "网络不可用"
+                is java.net.SocketTimeoutException -> "连接超时"
+                is androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException -> "服务器返回 ${root.responseCode}"
+                else -> root.javaClass.simpleName + (root.message?.let { "：$it" } ?: "")
+            }
+        }
     }
 
     private var recorder: SessionRecorder? = null

@@ -50,6 +50,9 @@ class AppGraph(context: Context) {
     val lyrics = LyricsRepository(context, this)
     val dsp = io.github.gwj0323.klang.dsp.DspController(context)
 
+    /** 播放服务报告的错误（带根本原因），界面订阅后弹提示。 */
+    val playbackErrors = kotlinx.coroutines.flow.MutableSharedFlow<String>(extraBufferCapacity = 8)
+
     /** 云端音频缓存（边下边播 + 按最近使用淘汰），对应 Windows 版的 netease_cache / qqmusic_cache。 */
     val audioCache: SimpleCache by lazy {
         SimpleCache(

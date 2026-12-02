@@ -11,8 +11,8 @@ android {
         applicationId = "io.github.gwj0323.klang"
         minSdk = 29
         targetSdk = 37
-        versionCode = 4
-        versionName = "0.3.1"
+        versionCode = 5
+        versionName = "0.3.2"
     }
 
     buildTypes {
@@ -36,6 +36,10 @@ android {
 
     buildFeatures {
         compose = true
+    }
+
+    testOptions {
+        unitTests.all { it.systemProperty("probe", project.findProperty("probe") ?: "false") }
     }
 }
 
@@ -62,4 +66,7 @@ dependencies {
     implementation(libs.coil.network.okhttp)
     implementation(libs.zxing.core)
     implementation(libs.androidx.palette)
+
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20230227")
 }

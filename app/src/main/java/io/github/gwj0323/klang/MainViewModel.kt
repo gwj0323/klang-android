@@ -132,21 +132,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             sync()
         }
 
-        override fun onPlayerError(error: PlaybackException) {
-            val msg = generateSequence(error as Throwable) { it.cause }.mapNotNull { it.message }
-                .firstOrNull { it.any { ch -> ch.code > 127 } } ?: error.errorCodeName
-            _messages.tryEmit("无法播放：$msg")
-            controller?.let { c ->
-                if (c.hasNextMediaItem()) {
-                    c.seekToNextMediaItem()
-                    c.prepare()
-                    c.play()
-                }
-            }
-        }
+        // 播放错误由播放服务处理（它拿得到完整的异常链），这里只转发它的提示
     }
 
     init {
+        viewModelScope.launch { g.playbackErrors.collect { _messages.emit(it) } }
         connect()
         viewModelScope.launch {
             while (isActive) {

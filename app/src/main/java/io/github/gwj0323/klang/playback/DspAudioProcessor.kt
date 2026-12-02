@@ -7,6 +7,7 @@ import androidx.media3.common.util.UnstableApi
 import io.github.gwj0323.klang.dsp.DspController
 import io.github.gwj0323.klang.dsp.KlangDsp
 import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import kotlin.math.roundToInt
 
 /**
@@ -22,6 +23,7 @@ class DspAudioProcessor(private val controller: DspController) : BaseAudioProces
     private var channels = 2
     private val frame = FloatArray(2)
     private var extraChannels = FloatArray(0)
+    private var scratch: ByteBuffer = ByteBuffer.allocateDirect(0).order(ByteOrder.nativeOrder())
 
     override fun onConfigure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
         val enc = inputAudioFormat.encoding
@@ -41,13 +43,22 @@ class DspAudioProcessor(private val controller: DspController) : BaseAudioProces
 
     override fun queueInput(inputBuffer: ByteBuffer) {
         val bytesPerSample = if (inputFloat) 4 else 2
-        val frames = inputBuffer.remaining() / (bytesPerSample * channels)
+        val size = inputBuffer.remaining()
+        val frames = size / (bytesPerSample * channels)
+        // Media3 可能把本处理器上一轮的输出缓冲区原样当作输入交回来（同一个对象）；
+        // 而 replaceOutputBuffer 会清空那块缓冲区。所以先把输入整块拷到独立的暂存区，再写输出。
+        if (scratch.capacity() < size) scratch = ByteBuffer.allocateDirect(size).order(ByteOrder.nativeOrder())
+        scratch.clear()
+        scratch.put(inputBuffer)
+        scratch.flip()
+        val input = scratch
+
         val out = replaceOutputBuffer(frames * channels * 2)
         val settings = controller.current
 
         if (!settings.enabled && !inputFloat) {
             // 旁路：原样拷贝
-            out.put(inputBuffer)
+            out.put(input)
             out.flip()
             return
         }
@@ -61,7 +72,7 @@ class DspAudioProcessor(private val controller: DspController) : BaseAudioProces
         for (i in 0 until frames) {
             // 读一帧：前两个声道进音效链，其余声道原样（不在循环里分配内存，避免 GC 造成爆音）
             for (c in 0 until channels) {
-                val v = if (inputFloat) inputBuffer.float else inputBuffer.short / 32768f
+                val v = if (inputFloat) input.float else input.short / 32768f
                 when {
                     c == 0 -> frame[0] = v
                     c == 1 -> frame[1] = v
