@@ -1,6 +1,7 @@
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.baselineprofile)
 }
 
 android {
@@ -11,8 +12,8 @@ android {
         applicationId = "io.github.gwj0323.klang"
         minSdk = 29
         targetSdk = 37
-        versionCode = 12
-        versionName = "0.6.0"
+        versionCode = 13
+        versionName = "0.6.1"
     }
 
     buildTypes {
@@ -69,6 +70,9 @@ dependencies {
     implementation(libs.zxing.core)
     implementation(libs.androidx.palette)
     implementation(libs.kyant.backdrop)
+    // 基线配置文件：安装时按 baseline-prof.txt 预编译启动和常用页面的代码，冷启动和首次滑动更快
+    implementation(libs.androidx.profileinstaller)
+    baselineProfile(project(":baselineprofile"))
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20230227")

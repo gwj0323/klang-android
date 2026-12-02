@@ -201,12 +201,6 @@ fun LoginContent(cloud: CloudViewModel, source: SongSource, contentPadding: Padd
             TextButton(onClick = { cookieDialog = true }) { Text("用 Cookie 登录") }
         }
         Spacer(Modifier.weight(1f))
-        Text(
-            "登录凭据加密保存在本机（Android Keystore），只用于访问对应平台。",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-        )
     }
 
     if (cookieDialog) CookieDialog(cloud, onDismiss = { cookieDialog = false }, onDone = onDone)
@@ -324,12 +318,12 @@ fun SettingsContent(
         item {
             GroupRow(3, 4, "清除云端缓存", icon = Icons.Default.DeleteSweep, iconColor = Color(0xFFF76B15), titleColor = error, onClick = onClearCache)
         }
-        item { GroupFooter("修改缓存上限后重启应用生效；超出上限时自动清除最久未播放的歌曲。") }
+        item { GroupFooter("修改上限后需重启应用") }
 
         item { GroupHeader("播放体验") }
         item {
             GroupRow(
-                0, 4, "播完自动续播相似歌曲", icon = Icons.Default.AllInclusive, iconColor = Color(0xFF3E63DD),
+                0, 4, "自动续播", icon = Icons.Default.AllInclusive, iconColor = Color(0xFF3E63DD),
                 trailing = { Switch(checked = autoContinue, onCheckedChange = { settings.autoContinue.value = it }) },
             ) { settings.autoContinue.value = !autoContinue }
         }
@@ -351,18 +345,18 @@ fun SettingsContent(
                 trailing = { Switch(checked = coverTheme, onCheckedChange = { settings.coverTheme.value = it }) },
             ) { settings.coverTheme.value = !coverTheme }
         }
-        item { GroupFooter("队列最后一首播放时，按当前歌曲自动接上相似歌曲（本地歌曲和私人 FM 不受影响）。") }
+        item { GroupFooter("播放列表放完后，接着播放相似的歌") }
 
         item { GroupHeader("歌词") }
         item {
             GroupRow(
-                0, 3, "联网获取本地歌曲的歌词", icon = Icons.Default.Subtitles, iconColor = Color(0xFF8E4EC6),
+                0, 3, "本地歌曲在线匹配歌词", icon = Icons.Default.Subtitles, iconColor = Color(0xFF8E4EC6),
                 trailing = { Switch(checked = onlineLyrics, onCheckedChange = { settings.onlineLyrics.value = it }) },
             ) { settings.onlineLyrics.value = !onlineLyrics }
         }
         item {
             GroupRow(
-                1, 3, "通知栏 / 锁屏 / 车载显示歌词", icon = Icons.Default.Notifications, iconColor = Color(0xFFE5484D),
+                1, 3, "锁屏和通知栏歌词", icon = Icons.Default.Notifications, iconColor = Color(0xFFE5484D),
                 trailing = { Switch(checked = lyricsInNotif, onCheckedChange = { settings.lyricsInNotification.value = it }) },
             ) { settings.lyricsInNotification.value = !lyricsInNotif }
         }
@@ -374,7 +368,7 @@ fun SettingsContent(
                 trailing = if (lrcTree != null) ({ TextButton(onClick = { lrcFolder.setTree(null) }) { Text("移除", color = error) } }) else null,
             ) { pickTree.launch(null) }
         }
-        item { GroupFooter("开启后通知栏、锁屏和车载蓝牙的歌名位置会显示当前这句歌词（歌手一栏显示歌名）。联网歌词来自网易云（逐字）和 LRCLIB，缓存在本机。文件夹里的 .lrc 按文件名匹配，优先于联网歌词。") }
+        item { GroupFooter("开启后车载蓝牙也能显示歌词。本地 .lrc 按文件名匹配，优先于在线歌词") }
 
         item { GroupHeader("曲库") }
         item { GroupRow(0, 1, "重新扫描本地音乐", icon = Icons.Default.Refresh, iconColor = Color(0xFF12A594), onClick = onRescan) }
@@ -395,8 +389,7 @@ fun SettingsContent(
                 context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/gwj0323/klang-android/releases")))
             }
         }
-        item { GroupFooter("崩溃日志只保存在本机，导出后由你决定发给谁。测试版在 GitHub 私有仓库发布，检查更新会打开发布页（需登录有权限的账号）。") }
-        item { GroupFooter("Klang for Android · 第三方客户端，与网易云音乐、QQ 音乐官方无关。") }
+        item { GroupFooter("第三方客户端，与网易云音乐、QQ 音乐无关") }
         item { Spacer(Modifier.height(24.dp)) }
     }
 

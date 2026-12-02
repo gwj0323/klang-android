@@ -172,7 +172,7 @@ fun PlayerMoreSheet(
                         Text("音质", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                     }
                     Text(
-                        "取不到所选音质时会自动降一档。更改后当前歌曲会按新音质重新加载。",
+                        "所选音质不可用时自动降一档",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),

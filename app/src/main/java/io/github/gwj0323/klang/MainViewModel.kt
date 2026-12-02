@@ -255,7 +255,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         viewModelScope.launch {
-            _messages.tryEmit("正在生成“${song.title}”电台…")
+            _messages.tryEmit("正在加载相似歌曲…")
             val more = runCatching {
                 when (song.source) {
                     SongSource.NETEASE -> g.netease.similarSongs(song.id).ifEmpty { song.artistId?.let { g.netease.artistTopSongs(it) }.orEmpty() }
@@ -384,7 +384,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val songs = runCatching { g.netease.personalFm() }.getOrDefault(emptyList())
             if (songs.isEmpty()) {
-                _messages.tryEmit("私人 FM 暂时取不到歌曲，请确认已登录网易云")
+                _messages.tryEmit("私人 FM 加载失败，请先登录网易云")
                 return@launch
             }
             play(songs, 0)

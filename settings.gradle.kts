@@ -22,3 +22,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "Klang"
 include(":app")
+include(":baselineprofile")

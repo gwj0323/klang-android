@@ -64,7 +64,7 @@ fun StatsContent(vm: MainViewModel, contentPadding: PaddingValues, onPlay: (List
         val r = report
         when {
             r == null -> item { LoadingBox(Modifier.fillMaxWidth().height(200.dp)) }
-            r.isEmpty -> item { CenterMessage(Modifier.fillMaxWidth(), "这段时间还没有收听记录", "每首歌听满 10 秒会记一次，记录只保存在本机。") }
+            r.isEmpty -> item { CenterMessage(Modifier.fillMaxWidth(), "暂无收听记录") }
             else -> {
                 item {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -85,9 +85,9 @@ fun StatsContent(vm: MainViewModel, contentPadding: PaddingValues, onPlay: (List
                 item {
                     val peak = r.peakHour()
                     val lines = buildList {
-                        if (peak >= 0) add("最常在 $peak:00 – ${(peak + 3) % 24}:00 听歌")
-                        r.busiestDay?.let { add("听得最多的一天：${SimpleDateFormat("M 月 d 日", Locale.CHINA).format(Date(it.first))}，${hm(it.second)}") }
-                        r.lateNight?.let { add("最晚的一次：${SimpleDateFormat("H:mm", Locale.CHINA).format(Date(it.first))} 还在听《${it.second.title}》") }
+                        if (peak >= 0) add("常听时段：$peak:00 – ${(peak + 3) % 24}:00")
+                        r.busiestDay?.let { add("听得最多：${SimpleDateFormat("M 月 d 日", Locale.CHINA).format(Date(it.first))}，${hm(it.second)}") }
+                        r.lateNight?.let { add("最晚：${SimpleDateFormat("H:mm", Locale.CHINA).format(Date(it.first))}《${it.second.title}》") }
                     }
                     Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
                         lines.forEach { Text(it, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(vertical = 2.dp)) }
@@ -132,7 +132,7 @@ fun StatsContent(vm: MainViewModel, contentPadding: PaddingValues, onPlay: (List
         AlertDialog(
             onDismissRequest = { confirmClear = false },
             title = { Text("清除收听记录？") },
-            text = { Text("全部收听记录会被永久删除，无法恢复。") },
+            text = { Text("清除后无法恢复") },
             confirmButton = { TextButton(onClick = { vm.clearHistory(); confirmClear = false }) { Text("清除") } },
             dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("取消") } },
         )

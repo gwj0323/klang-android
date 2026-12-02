@@ -206,7 +206,10 @@ fun KlangApp(
     val dockSpace = dockHeight(player.song != null) + navInset + 8.dp
 
     ProvideBackdrop(backdrop) {
-        Box(Modifier.fillMaxSize().background(background)) {
+        // 共享元素作用域：迷你播放器封面 ↔ 播放页大封面
+        androidx.compose.animation.SharedTransitionLayout(Modifier.fillMaxSize().background(background)) {
+        val sharedScope = this
+        Box(Modifier.fillMaxSize()) {
             // 内容层：悬浮的玻璃控件从这一层取像
             Box(Modifier.fillMaxSize().layerBackdrop(backdrop).background(background)) {
                 // 页面切换动画：进入二级页从右侧滑入，返回反向滑出；切换标签淡入淡出
@@ -428,14 +431,16 @@ fun KlangApp(
                     Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 14.dp).padding(bottom = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    GlassMiniPlayer(
-                        state = player,
-                        onOpen = { nowPlayingOpen = true },
-                        onTogglePlay = vm::togglePlay,
-                        onNext = vm::next,
-                        onPrevious = vm::previous,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
+                    androidx.compose.runtime.CompositionLocalProvider(LocalSharedScope provides sharedScope, LocalCoverVisibility provides this@AnimatedVisibility) {
+                        GlassMiniPlayer(
+                            state = player,
+                            onOpen = { nowPlayingOpen = true },
+                            onTogglePlay = vm::togglePlay,
+                            onNext = vm::next,
+                            onPrevious = vm::previous,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                         GlassTabBar(
                             items = tabItems,
@@ -472,21 +477,24 @@ fun KlangApp(
                 enter = slideInVertically(androidx.compose.animation.core.tween(340, easing = androidx.compose.animation.core.FastOutSlowInEasing)) { it },
                 exit = slideOutVertically(androidx.compose.animation.core.tween(280, easing = androidx.compose.animation.core.FastOutSlowInEasing)) { it },
             ) {
-                NowPlayingScreen(
-                    vm = vm,
-                    onCollapse = { nowPlayingOpen = false },
-                    onAddToPlaylist = { pickFor = listOf(it) },
-                    onSearch = { q ->
-                        cloud.setSearchQuery(q)
-                        cloud.search()
-                        stack.clear()
-                        tab = Tab.Search
-                    },
-                    onOpenEffects = { stack.add(Screen.Effects) },
-                    onArtist = openArtistOf,
-                    onAlbum = openAlbumOf,
-                )
+                androidx.compose.runtime.CompositionLocalProvider(LocalSharedScope provides sharedScope, LocalCoverVisibility provides this@AnimatedVisibility) {
+                    NowPlayingScreen(
+                        vm = vm,
+                        onCollapse = { nowPlayingOpen = false },
+                        onAddToPlaylist = { pickFor = listOf(it) },
+                        onSearch = { q ->
+                            cloud.setSearchQuery(q)
+                            cloud.search()
+                            stack.clear()
+                            tab = Tab.Search
+                        },
+                        onOpenEffects = { stack.add(Screen.Effects) },
+                        onArtist = openArtistOf,
+                        onAlbum = openAlbumOf,
+                    )
+                }
             }
+        }
         }
     }
 

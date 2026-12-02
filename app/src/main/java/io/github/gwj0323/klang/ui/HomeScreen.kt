@@ -93,7 +93,7 @@ fun HomeContent(
             item(key = "foryou", contentType = "foryou") {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (neteaseLoggedIn) {
-                        QuickTile("私人 FM", "猜你喜欢，一直放", Icons.Default.Radio, listOf(Color(0xFF3E63DD), Color(0xFF6E56CF)), Modifier.weight(1f), onPersonalFm)
+                        QuickTile("私人 FM", "根据口味推荐", Icons.Default.Radio, listOf(Color(0xFF3E63DD), Color(0xFF6E56CF)), Modifier.weight(1f), onPersonalFm)
                     }
                     if (radar.isNotEmpty()) {
                         QuickTile("雷达推荐", "QQ 音乐 · ${radar.size} 首", Icons.Default.Radar, listOf(Color(0xFF12A594), Color(0xFF0D74CE)), Modifier.weight(1f)) {
@@ -121,7 +121,7 @@ fun HomeContent(
             }
         }
 
-        playlistShelf("rec", if (neteaseLoggedIn) "为你推荐的歌单" else "推荐歌单", home.recommendPlaylists, onOpenPlaylist)
+        playlistShelf("rec", "推荐歌单", home.recommendPlaylists, onOpenPlaylist)
 
         // 排行榜
         when (val r = home.toplists) {
@@ -201,7 +201,7 @@ private fun LoginBanner(onLogin: (SongSource) -> Unit) {
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
         Column(Modifier.padding(horizontal = 18.dp, vertical = 16.dp)) {
-            Text("登录后解锁每日推荐和私人 FM", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            Text("登录后查看每日推荐", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilledTonalButton(onClick = { onLogin(SongSource.NETEASE) }) { Text("网易云音乐") }

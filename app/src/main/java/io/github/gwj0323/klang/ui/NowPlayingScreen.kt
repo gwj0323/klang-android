@@ -197,7 +197,8 @@ fun NowPlayingScreen(
                         SongArtwork(
                             song,
                             RoundedCornerShape(20.dp),
-                            Modifier.fillMaxWidth().aspectRatio(1f).clickable { scope.launch { pager.animateScrollToPage(1) } },
+                            Modifier.fillMaxWidth().aspectRatio(1f).then(if (song != null) Modifier.sharedCover(song.key) else Modifier)
+                                .clickable { scope.launch { pager.animateScrollToPage(1) } },
                             large = true,
                         )
                         Spacer(Modifier.height(24.dp))
@@ -423,7 +424,7 @@ private fun QualityAnalysisDialog(load: io.github.gwj0323.klang.Load<io.github.g
                         SpectrumChart(r.spectrumDb, r.nyquistHz, r.cutoffHz)
                         Spacer(Modifier.height(6.dp))
                         Text(
-                            "平均频谱（0 ~ ${"%.1f".format(r.nyquistHz / 1000)} kHz）。检测是启发式的，请结合频谱自己判断。",
+                            "平均频谱（0 ~ ${"%.1f".format(r.nyquistHz / 1000)} kHz），结果仅供参考",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -568,7 +569,7 @@ private fun OffsetDialog(offset: Long, onNudge: (Long) -> Unit, onReset: () -> U
                 }
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    "提示：在歌词页长按“正在演唱的那一句”可自动对齐。按歌曲分别保存。",
+                    "在歌词页长按正在唱的那句，可直接对齐",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

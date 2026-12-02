@@ -10,8 +10,8 @@
     <string name="menu_online_lyrics">联网获取歌词</string>
     <string name="menu_rescan">重新扫描曲库</string>
 
-    <string name="permission_title">Klang 需要访问你的音乐</string>
-    <string name="permission_body">Klang 只读取本机的音频文件，不会上传任何内容。</string>
+    <string name="permission_title">允许访问音乐</string>
+    <string name="permission_body">用于读取手机里的音频文件</string>
     <string name="permission_grant">授予权限</string>
     <string name="permission_open_settings">打开设置</string>
 
@@ -41,5 +41,5 @@
 
     <string name="lyrics_loading">正在查找歌词…</string>
     <string name="lyrics_not_found">暂无歌词</string>
-    <string name="lyrics_offline">暂无歌词（联网获取已关闭）</string>
+    <string name="lyrics_offline">暂无歌词</string>
 </resources>

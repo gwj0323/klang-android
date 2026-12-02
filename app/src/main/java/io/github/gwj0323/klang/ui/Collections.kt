@@ -59,7 +59,7 @@ fun SongCollectionContent(
                 }
             }
         }
-        if (songs.isEmpty()) item { EmptyHint("还没有歌曲。在任意歌曲的“更多”菜单里选“添加到歌单”。") }
+        if (songs.isEmpty()) item { EmptyHint("还没有歌曲") }
         itemsIndexed(songs, key = { i, s -> "$i:${s.key}" }) { i, s ->
             SongRow(s, s.key == currentMediaId, { onPlay(songs, i) }, actions)
         }

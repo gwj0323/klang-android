@@ -58,7 +58,7 @@ fun EffectsContent(vm: MainViewModel, contentPadding: PaddingValues) {
         item {
             ListItem(
                 headlineContent = { Text("启用音效", fontWeight = FontWeight.SemiBold) },
-                supportingContent = { Text(if (s.enabled) "声音经过下面的音效链处理" else "已绕过全部音效，PCM 原样输出") },
+                supportingContent = { Text(if (s.enabled) "已开启" else "已关闭，原声输出") },
                 trailingContent = { Switch(checked = s.enabled, onCheckedChange = { on -> update { it.copy(enabled = on) } }) },
             )
         }
@@ -214,8 +214,8 @@ private fun SignalPathCard(sig: SignalInfo, s: DspSettings) {
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
             val clean = !s.enabled && abs(sig.speed - 1f) < 0.001f
             Text(
-                if (clean) "Klang 内部没有改动音频数据。之后还会经过 Android 系统混音器（可能重采样到设备采样率），安卓普通应用无法做独占输出。"
-                else "当前有处理环节在改动音频数据（见上）。关闭音效、恢复 1× 速度即可原样输出。",
+                if (clean) "原样输出。系统混音器可能会重采样到设备采样率。"
+                else "关闭音效并恢复 1× 速度后为原样输出。",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

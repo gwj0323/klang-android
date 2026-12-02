@@ -37,7 +37,7 @@ data class AuthResult(
             "lossy" -> "疑似有损转码：高频在 ${"%.1f".format(cutoffHz / 1000)} kHz 处被截断（常见于 MP3 / AAC 转成的无损文件）"
             "upsampled" -> "疑似升采样：内容只到 ${"%.1f".format(cutoffHz / 1000)} kHz，像是 CD / 48k 音质转成的 Hi-Res"
             "padded" -> "疑似位深填充：标称 ${claimedBits} 位，实际只有 16 位有效"
-            else -> if (cutoffHz > 0) "未见明显异常（${"%.1f".format(cutoffHz / 1000)} kHz 附近有衰减，可能是母带本身的特性）" else "未见明显异常：高频没有被一刀切"
+            else -> if (cutoffHz > 0) "未发现异常（${"%.1f".format(cutoffHz / 1000)} kHz 以上有自然衰减）" else "未发现异常"
         }
 }
 

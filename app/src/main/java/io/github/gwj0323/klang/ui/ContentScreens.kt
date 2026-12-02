@@ -483,8 +483,6 @@ fun DownloadsContent(
                     Column {
                         Text("已下载", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Color.White)
                         Text("${items.size} 首 · ${formatBytes(total)}", style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.85f))
-                        Spacer(Modifier.height(4.dp))
-                        Text("文件保存在应用专属目录，卸载应用时一并删除", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.7f))
                     }
                 }
                 Spacer(Modifier.height(12.dp))
@@ -526,7 +524,7 @@ fun DownloadsContent(
             }
         }
         if (items.isEmpty() && tasks.isEmpty()) {
-            item { CenterMessage(Modifier.fillMaxWidth().padding(top = 40.dp), "还没有下载的歌曲", "在歌曲菜单里点“下载”，或在歌单 / 专辑页点下载按钮") }
+            item { CenterMessage(Modifier.fillMaxWidth().padding(top = 40.dp), "还没有下载的歌曲") }
         }
         itemsIndexed(songs, key = { _, s -> "dl:" + s.key }) { i, s ->
             SongRow(s, s.key == currentMediaId, { onPlay(songs, i) }, actions.copy(onRemove = onDelete))
@@ -535,7 +533,7 @@ fun DownloadsContent(
     if (confirmAll) AlertDialog(
         onDismissRequest = { confirmAll = false },
         title = { Text("删除全部下载？") },
-        text = { Text("将删除 ${items.size} 首已下载歌曲（${formatBytes(total)}），删除后不可恢复，需要时可重新下载。") },
+        text = { Text("共 ${items.size} 首，${formatBytes(total)}") },
         confirmButton = {
             TextButton(onClick = {
                 confirmAll = false
