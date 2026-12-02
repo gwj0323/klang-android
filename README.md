@@ -1,6 +1,8 @@
 # Klang for Android
 
-Klang 的安卓原生版本：Kotlin + Jetpack Compose + Media3。与 Windows 版（`Klang.WinUI`）各自独立实现，业务逻辑从 C# 翻译而来，功能逐步对齐。
+Klang 的安卓原生版本：Kotlin + Jetpack Compose + Media3。与 Windows 版（[gwj0323/klang](https://github.com/gwj0323/klang) 的 `Klang.WinUI`）各自独立实现，业务逻辑从 C# 翻译而来，功能逐步对齐。
+
+本仓库从 klang 仓库的 `android/` 目录拆出，保留了提交历史。许可证与 Windows 版相同（GPL-3.0）。
 
 界面与交互参考了 [rinchao0721/Melodia](https://github.com/rinchao0721/Melodia)（MIT）。
 
@@ -42,11 +44,10 @@ Klang 的安卓原生版本：Kotlin + Jetpack Compose + Media3。与 Windows �
 需要 JDK 17+ 和 Android SDK（装 Android Studio 最省事，它自带 JDK）。工具链：AGP 9.5、Kotlin 2.4、Gradle 9.9、compileSdk 37。
 
 ```powershell
-cd android
 .\gradlew assembleDebug
 ```
 
-APK 输出在 `app/build/outputs/apk/debug/`。CI（`.github/workflows/build-android.yml`）会在改动 `android/` 的 PR 上构建 debug APK。
+APK 输出在 `app/build/outputs/apk/debug/`。CI（`.github/workflows/build.yml`）会在 PR 上构建 debug APK，也可以在 Actions 页面手动运行。
 
 ## 尚未移植
 
