@@ -1,5 +1,7 @@
 package io.github.gwj0323.klang.ui
 
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.offset
@@ -66,6 +68,23 @@ import androidx.media3.common.util.UnstableApi
 import io.github.gwj0323.klang.MainViewModel
 import io.github.gwj0323.klang.model.SongSource
 import kotlinx.coroutines.launch
+
+/**
+ * 平滑进度每收到一次真实进度会轻微回退几十毫秒，正好卡在换句边界时当前句会在两句之间来回跳（看起来是闪）。
+ * 这里让句子只往前走；只有进度明显倒退（拖动进度条、上一首）时才允许回到前面的句子。
+ */
+internal class StableLineIndex {
+    private var idx = -1
+    private var maxPos = Long.MIN_VALUE
+    fun update(raw: Int, pos: Long): Int {
+        if (raw >= idx || pos < maxPos - 1000) {
+            idx = raw
+            if (pos < maxPos - 1000) maxPos = pos
+        }
+        if (pos > maxPos) maxPos = pos
+        return idx
+    }
+}
 
 @androidx.annotation.OptIn(UnstableApi::class)
 @OptIn(ExperimentalMaterial3Api::class)
@@ -179,17 +198,35 @@ fun NowPlayingScreen(
                         )
                         Spacer(Modifier.height(24.dp))
                         // 封面页下方显示当前一句歌词
-                        val cur = (lyrics as? io.github.gwj0323.klang.LyricsState.Ready)?.lines?.let { lines ->
-                            lines.getOrNull(io.github.gwj0323.klang.lyrics.LrcParser.activeIndex(lines, smoothPos + offset))
+                        val lines = (lyrics as? io.github.gwj0323.klang.LyricsState.Ready)?.lines
+                        val stable = remember(lines) { StableLineIndex() }
+                        val idx = lines?.let {
+                            stable.update(io.github.gwj0323.klang.lyrics.LrcParser.activeIndex(it, smoothPos + offset), smoothPos)
+                        } ?: -1
+                        // 换句时旧句向上淡出、新句从下方淡入
+                        androidx.compose.animation.AnimatedContent(
+                            targetState = idx,
+                            transitionSpec = {
+                                val forward = targetState >= initialState
+                                (androidx.compose.animation.slideInVertically(tween(420, easing = androidx.compose.animation.core.FastOutSlowInEasing)) { if (forward) it / 2 else -it / 2 } +
+                                    androidx.compose.animation.fadeIn(tween(360, delayMillis = 60))) togetherWith
+                                    (androidx.compose.animation.slideOutVertically(tween(420, easing = androidx.compose.animation.core.FastOutSlowInEasing)) { if (forward) -it / 2 else it / 2 } +
+                                        androidx.compose.animation.fadeOut(tween(240)))
+                            },
+                            contentAlignment = Alignment.CenterStart,
+                            label = "coverLyric",
+                            modifier = Modifier.fillMaxWidth().height(56.dp),
+                        ) { i ->
+                            Text(
+                                lines?.getOrNull(i)?.text.orEmpty(),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color.White.copy(alpha = 0.9f),
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
                         }
-                        Text(
-                            cur?.text.orEmpty(),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = Color.White.copy(alpha = 0.85f),
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.fillMaxWidth().height(52.dp),
-                        )
                     }
                 } else {
                     LyricsPane(

@@ -99,7 +99,8 @@ private fun SyncedLyrics(
     onAlign: (LyricLine) -> Unit,
     modifier: Modifier,
 ) {
-    val active = LrcParser.activeIndex(lines, positionMs)
+    val stable = remember(lines) { StableLineIndex() }
+    val active = stable.update(LrcParser.activeIndex(lines, positionMs), positionMs)
     val listState = rememberLazyListState()
     // 用户手动滚动后 3 秒内不自动跟随
     var userScrollAt by remember { mutableLongStateOf(0L) }

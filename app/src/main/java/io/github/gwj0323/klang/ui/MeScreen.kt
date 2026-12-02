@@ -1,7 +1,6 @@
 package io.github.gwj0323.klang.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,18 +14,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Equalizer
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.LibraryMusic
-import androidx.compose.material3.Card
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -34,6 +32,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -47,8 +46,8 @@ import io.github.gwj0323.klang.model.CloudPlaylist
 import io.github.gwj0323.klang.model.SongSource
 
 /**
- * “我的”：顶部账号卡片，下面一格格的常用入口（我喜欢 / 最近播放 / 本地音乐 / 本地歌单 / 统计 / 音效），
- * 再往下是全部歌单。设置收在右上角的齿轮里。
+ * “我的”：顶部渐变账号卡片，两张大入口（我喜欢 / 最近播放），
+ * 下面是 iOS 风格的分组列表（资料库、我的歌单）。设置收在右上角的齿轮里。
  */
 @Composable
 fun MeContent(
@@ -69,89 +68,159 @@ fun MeContent(
     val cloudLists = (neteasePlaylists as? Load.Done)?.value.orEmpty() + (qqPlaylists as? Load.Done)?.value.orEmpty()
     val likedCloud = cloudLists.firstOrNull { it.isLiked && it.source == SongSource.NETEASE } ?: cloudLists.firstOrNull { it.isLiked }
     val favorites = localPlaylists.firstOrNull { it.isFavorites }
+    val otherCloud = cloudLists.filterNot { it == likedCloud }
+    val otherLocal = localPlaylists.filterNot { it.isFavorites }
+    val playlistCount = otherCloud.size + otherLocal.size
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding) {
-        item { ProfileCard(neteaseAccount, qqAccount, onLogin) }
+        item { ProfileHeader(neteaseAccount, qqAccount, onLogin) }
 
         item {
-            val tiles = listOf(
-                Tile("我喜欢", Icons.Default.Favorite, Color(0xFFE5484D)) {
-                    if (likedCloud != null) onOpenCloudPlaylist(likedCloud) else favorites?.let(onOpenLocalPlaylist)
-                },
-                Tile("最近播放", Icons.Default.History, Color(0xFF3E63DD), onRecent),
-                Tile("本地音乐", Icons.Default.LibraryMusic, Color(0xFF30A46C), onLocalMusic),
-                Tile("本地收藏", Icons.AutoMirrored.Filled.QueueMusic, Color(0xFFF76B15)) { favorites?.let(onOpenLocalPlaylist) },
-                Tile("听歌统计", Icons.Default.BarChart, Color(0xFF8E4EC6), onStats),
-                Tile("音效", Icons.Default.Equalizer, Color(0xFF0090FF), onEffects),
-            )
-            Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                tiles.chunked(3).forEach { row ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        row.forEach { TileCard(it, Modifier.weight(1f)) }
-                    }
-                }
+            Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                HeroTile(
+                    title = "我喜欢",
+                    subtitle = likedCloud?.let { "${it.trackCount} 首" } ?: favorites?.let { "${it.songs.size} 首" } ?: "收藏的歌曲",
+                    icon = Icons.Default.Favorite,
+                    colors = listOf(Color(0xFFE5484D), Color(0xFFF2709C)),
+                    modifier = Modifier.weight(1f),
+                ) { if (likedCloud != null) onOpenCloudPlaylist(likedCloud) else favorites?.let(onOpenLocalPlaylist) }
+                HeroTile(
+                    title = "最近播放",
+                    subtitle = "接着听",
+                    icon = Icons.Default.History,
+                    colors = listOf(Color(0xFF3E63DD), Color(0xFF5EB1EF)),
+                    modifier = Modifier.weight(1f),
+                    onClick = onRecent,
+                )
             }
         }
 
-        if (cloudLists.isNotEmpty() || localPlaylists.any { !it.isFavorites }) {
-            item { SectionTitle("我的歌单") }
+        item { GroupHeader("资料库") }
+        item { GroupRow(0, 4, "本地音乐", icon = Icons.Default.LibraryMusic, iconColor = Color(0xFF30A46C), chevron = true, onClick = onLocalMusic) }
+        item {
+            GroupRow(
+                1, 4, "本地收藏", icon = Icons.AutoMirrored.Filled.QueueMusic, iconColor = Color(0xFFF76B15),
+                value = favorites?.songs?.size?.let { "$it 首" }, chevron = true,
+            ) { favorites?.let(onOpenLocalPlaylist) }
         }
-        items(cloudLists, key = { "c:${it.source.key}:${it.id}" }) { p -> PlaylistRow(p) { onOpenCloudPlaylist(p) } }
-        items(localPlaylists.filterNot { it.isFavorites }, key = { "l:${it.id}" }) { p ->
-            Row(
-                Modifier.fillMaxWidth().clickable { onOpenLocalPlaylist(p) }.padding(horizontal = 16.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                SongArtwork(p.songs.firstOrNull(), RoundedCornerShape(10.dp), Modifier.size(56.dp))
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(p.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text("本地歌单 · ${p.songs.size} 首", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+        item { GroupRow(2, 4, "听歌统计", icon = Icons.Default.BarChart, iconColor = Color(0xFF8E4EC6), chevron = true, onClick = onStats) }
+        item { GroupRow(3, 4, "音效与均衡器", icon = Icons.Default.Equalizer, iconColor = Color(0xFF0090FF), chevron = true, onClick = onEffects) }
+
+        if (playlistCount > 0) {
+            item { GroupHeader("我的歌单 · $playlistCount") }
+            itemsIndexed(otherCloud, key = { _, p -> "c:${p.source.key}:${p.id}" }) { i, p ->
+                GroupRow(
+                    i, playlistCount, p.name,
+                    leading = { RemoteArtwork(p.coverUrl, RoundedCornerShape(10.dp), Modifier.size(48.dp)) },
+                    subtitle = (if (p.source == SongSource.QQ) "QQ 音乐" else "网易云") + " · ${p.trackCount} 首",
+                    chevron = true,
+                    dividerStart = 78.dp,
+                ) { onOpenCloudPlaylist(p) }
             }
+            itemsIndexed(otherLocal, key = { _, p -> "l:${p.id}" }) { i, p ->
+                GroupRow(
+                    otherCloud.size + i, playlistCount, p.name,
+                    leading = { SongArtwork(p.songs.firstOrNull(), RoundedCornerShape(10.dp), Modifier.size(48.dp)) },
+                    subtitle = "本地歌单 · ${p.songs.size} 首",
+                    chevron = true,
+                    dividerStart = 78.dp,
+                ) { onOpenLocalPlaylist(p) }
+            }
+        }
+        item { Spacer(Modifier.height(16.dp)) }
+    }
+}
+
+@Composable
+private fun HeroTile(
+    title: String,
+    subtitle: String,
+    icon: ImageVector,
+    colors: List<Color>,
+    modifier: Modifier,
+    onClick: () -> Unit,
+) {
+    Column(
+        modifier
+            .height(104.dp)
+            .bouncyClick(pressedScale = 0.96f, onClick = onClick)
+            .clip(RoundedCornerShape(22.dp))
+            .background(Brush.linearGradient(colors))
+            .padding(16.dp),
+        verticalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Icon(icon, null, tint = Color.White, modifier = Modifier.size(26.dp))
+        Column {
+            Text(title, color = Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text(subtitle, color = Color.White.copy(alpha = 0.82f), style = MaterialTheme.typography.bodySmall, maxLines = 1)
         }
     }
 }
 
-private data class Tile(val label: String, val icon: ImageVector, val color: Color, val onClick: () -> Unit)
-
 @Composable
-private fun TileCard(t: Tile, modifier: Modifier) {
-    Card(modifier.clickable(onClick = t.onClick), shape = RoundedCornerShape(16.dp)) {
-        Column(Modifier.fillMaxWidth().padding(vertical = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(t.color), contentAlignment = Alignment.Center) {
-                Icon(t.icon, null, tint = Color.White, modifier = Modifier.size(22.dp))
+private fun ProfileHeader(ne: NeteaseAccount?, qq: QQAccount?, onLogin: (SongSource) -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    Column(
+        Modifier
+            .padding(horizontal = 16.dp)
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(26.dp))
+            .background(Brush.linearGradient(listOf(scheme.primaryContainer, scheme.tertiaryContainer)))
+            .padding(20.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            RemoteArtwork(ne?.avatarUrl, CircleShape, Modifier.size(64.dp))
+            Spacer(Modifier.width(16.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    ne?.nickname ?: qq?.nickname ?: "未登录",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = scheme.onPrimaryContainer,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    if (ne == null && qq == null) "登录后同步歌单、每日推荐和私人 FM" else "已连接的音乐平台",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = scheme.onPrimaryContainer.copy(alpha = 0.75f),
+                )
             }
-            Spacer(Modifier.height(8.dp))
-            Text(t.label, style = MaterialTheme.typography.labelLarge)
+        }
+        Spacer(Modifier.height(16.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            ServicePill("网易云音乐", connected = ne != null, Modifier.weight(1f)) { onLogin(SongSource.NETEASE) }
+            ServicePill("QQ 音乐", connected = qq != null, Modifier.weight(1f)) { onLogin(SongSource.QQ) }
         }
     }
 }
 
+/** 平台状态胶囊：已登录显示对勾，未登录点一下去登录。 */
 @Composable
-private fun ProfileCard(ne: NeteaseAccount?, qq: QQAccount?, onLogin: (SongSource) -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        RemoteArtwork(ne?.avatarUrl, CircleShape, Modifier.size(64.dp))
-        Spacer(Modifier.width(16.dp))
-        Column(Modifier.weight(1f)) {
+private fun ServicePill(name: String, connected: Boolean, modifier: Modifier, onLogin: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    Row(
+        modifier
+            .height(40.dp)
+            .bouncyClick(enabled = !connected, pressedScale = 0.95f, onClick = onLogin)
+            .clip(RoundedCornerShape(50))
+            .background(if (connected) scheme.surface.copy(alpha = 0.55f) else scheme.primary)
+            .padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+    ) {
+        if (connected) {
+            Icon(Icons.Default.CheckCircle, null, tint = scheme.primary, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(6.dp))
+        }
+        Box {
             Text(
-                ne?.nickname ?: qq?.nickname ?: "未登录",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.SemiBold,
+                if (connected) name else "登录$name",
+                style = MaterialTheme.typography.labelLarge,
+                color = if (connected) scheme.onSurface else scheme.onPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text(
-                listOfNotNull(ne?.let { "网易云音乐" }, qq?.let { "QQ 音乐" }).joinToString(" · ").ifEmpty { "登录后同步歌单和推荐" },
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-    }
-    if (ne == null || qq == null) {
-        Row(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (ne == null) FilledTonalButton(onClick = { onLogin(SongSource.NETEASE) }) { Text("登录网易云") }
-            if (qq == null) FilledTonalButton(onClick = { onLogin(SongSource.QQ) }) { Text("登录 QQ 音乐") }
         }
     }
 }

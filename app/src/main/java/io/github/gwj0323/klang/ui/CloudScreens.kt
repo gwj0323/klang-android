@@ -22,7 +22,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.DeleteSweep
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.HighQuality
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Storage
+import androidx.compose.material.icons.filled.Subtitles
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -307,84 +314,69 @@ fun SettingsContent(
     var qualityDialog by remember { mutableStateOf<SongSource?>(null) }
     var cacheDialog by remember { mutableStateOf(false) }
 
+    val versionName = remember {
+        runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull().orEmpty()
+    }
+    val lrcFolderName = lrcTree?.let { android.net.Uri.decode(it.lastPathSegment.orEmpty()).substringAfter(':').ifEmpty { "已选择" } }
+    val error = MaterialTheme.colorScheme.error
+
     LazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding) {
-        item { SectionTitle("账号") }
+        item { GroupHeader("账号") }
         item {
-            AccountRow(
-                name = ne?.nickname, avatar = ne?.avatarUrl, platform = "网易云音乐",
-                onLogin = { onLogin(SongSource.NETEASE) }, onLogout = { cloud.logout(SongSource.NETEASE) },
-            )
+            AccountRow(0, 2, ne?.nickname, ne?.avatarUrl, "网易云音乐", { onLogin(SongSource.NETEASE) }) { cloud.logout(SongSource.NETEASE) }
         }
         item {
-            AccountRow(
-                name = qqAcc?.nickname, avatar = null, platform = "QQ 音乐",
-                onLogin = { onLogin(SongSource.QQ) }, onLogout = { cloud.logout(SongSource.QQ) },
-            )
-        }
-        item { SectionTitle("播放") }
-        item {
-            ListItem(
-                headlineContent = { Text("网易云音质") },
-                supportingContent = { Text(cloud.netease.qualities.firstOrNull { it.key == neQuality }?.label ?: neQuality) },
-                modifier = Modifier.clickable { qualityDialog = SongSource.NETEASE },
-            )
-        }
-        item {
-            ListItem(
-                headlineContent = { Text("QQ 音乐音质") },
-                supportingContent = { Text(cloud.qq.qualities.firstOrNull { it.key == qqQuality }?.label ?: qqQuality) },
-                modifier = Modifier.clickable { qualityDialog = SongSource.QQ },
-            )
-        }
-        item {
-            ListItem(
-                headlineContent = { Text("云端缓存上限") },
-                supportingContent = { Text("$cacheMb MB（重启后生效），超出后清除最久未播放的歌曲") },
-                modifier = Modifier.clickable { cacheDialog = true },
-            )
-        }
-        item {
-            ListItem(
-                headlineContent = { Text("清除云端缓存") },
-                modifier = Modifier.clickable(onClick = onClearCache),
-            )
+            AccountRow(1, 2, qqAcc?.nickname, null, "QQ 音乐", { onLogin(SongSource.QQ) }) { cloud.logout(SongSource.QQ) }
         }
 
-        item { SectionTitle("歌词与曲库") }
+        item { GroupHeader("播放与缓存") }
         item {
-            ListItem(
-                headlineContent = { Text("联网获取本地歌曲的歌词") },
-                supportingContent = { Text("从网易云（逐字歌词）和 LRCLIB 匹配，缓存在本机") },
-                trailingContent = { Switch(checked = onlineLyrics, onCheckedChange = { settings.onlineLyrics.value = it }) },
-            )
+            GroupRow(
+                0, 4, "网易云音质", icon = Icons.Default.HighQuality, iconColor = Color(0xFFE5484D),
+                value = cloud.netease.qualities.firstOrNull { it.key == neQuality }?.label ?: neQuality, chevron = true,
+            ) { qualityDialog = SongSource.NETEASE }
         }
         item {
-            ListItem(headlineContent = { Text("重新扫描本地音乐") }, modifier = Modifier.clickable(onClick = onRescan))
+            GroupRow(
+                1, 4, "QQ 音乐音质", icon = Icons.Default.HighQuality, iconColor = Color(0xFF30A46C),
+                value = cloud.qq.qualities.firstOrNull { it.key == qqQuality }?.label ?: qqQuality, chevron = true,
+            ) { qualityDialog = SongSource.QQ }
         }
         item {
-            ListItem(
-                headlineContent = { Text("本地歌词文件夹") },
-                supportingContent = {
-                    Text(
-                        lrcTree?.let { android.net.Uri.decode(it.lastPathSegment.orEmpty()).substringAfter(':') }
-                            ?.let { "已选择：$it（按文件名匹配 .lrc，优先于联网歌词）" }
-                            ?: "选择存放 .lrc 的文件夹（系统限制，需要授权一次）",
-                    )
-                },
-                trailingContent = if (lrcTree != null) ({ TextButton(onClick = { lrcFolder.setTree(null) }) { Text("移除") } }) else null,
-                modifier = Modifier.clickable { pickTree.launch(null) },
-            )
+            GroupRow(
+                2, 4, "缓存上限", icon = Icons.Default.Storage, iconColor = Color(0xFF8B8D98),
+                value = "$cacheMb MB", chevron = true,
+            ) { cacheDialog = true }
         }
+        item {
+            GroupRow(3, 4, "清除云端缓存", icon = Icons.Default.DeleteSweep, iconColor = Color(0xFFF76B15), titleColor = error, onClick = onClearCache)
+        }
+        item { GroupFooter("修改缓存上限后重启应用生效；超出上限时自动清除最久未播放的歌曲。") }
 
-        item { HorizontalDivider(Modifier.padding(vertical = 8.dp)) }
+        item { GroupHeader("歌词") }
         item {
-            Text(
-                "Klang for Android · 第三方客户端，与网易云音乐、QQ 音乐官方无关",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(16.dp),
-            )
+            GroupRow(
+                0, 2, "联网获取本地歌曲的歌词", icon = Icons.Default.Subtitles, iconColor = Color(0xFF8E4EC6),
+                trailing = { Switch(checked = onlineLyrics, onCheckedChange = { settings.onlineLyrics.value = it }) },
+            ) { settings.onlineLyrics.value = !onlineLyrics }
         }
+        item {
+            GroupRow(
+                1, 2, "本地歌词文件夹", icon = Icons.Default.Folder, iconColor = Color(0xFF0090FF),
+                value = lrcFolderName ?: "未设置",
+                chevron = lrcTree == null,
+                trailing = if (lrcTree != null) ({ TextButton(onClick = { lrcFolder.setTree(null) }) { Text("移除", color = error) } }) else null,
+            ) { pickTree.launch(null) }
+        }
+        item { GroupFooter("联网歌词来自网易云（逐字）和 LRCLIB，缓存在本机。文件夹里的 .lrc 按文件名匹配，优先于联网歌词。") }
+
+        item { GroupHeader("曲库") }
+        item { GroupRow(0, 1, "重新扫描本地音乐", icon = Icons.Default.Refresh, iconColor = Color(0xFF12A594), onClick = onRescan) }
+
+        item { GroupHeader("关于") }
+        item { GroupRow(0, 1, "版本", icon = Icons.Default.Info, iconColor = Color(0xFF3E63DD), value = versionName) }
+        item { GroupFooter("Klang for Android · 第三方客户端，与网易云音乐、QQ 音乐官方无关。") }
+        item { Spacer(Modifier.height(24.dp)) }
     }
 
     qualityDialog?.let { src ->
@@ -407,16 +399,18 @@ fun SettingsContent(
 }
 
 @Composable
-private fun AccountRow(name: String?, avatar: String?, platform: String, onLogin: () -> Unit, onLogout: () -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        RemoteArtwork(avatar, CircleShape, Modifier.size(44.dp))
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(name ?: "未登录", style = MaterialTheme.typography.bodyLarge)
-            Text(platform, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        if (name == null) Button(onClick = onLogin) { Text("登录") } else OutlinedButton(onClick = onLogout) { Text("退出") }
-    }
+private fun AccountRow(index: Int, count: Int, name: String?, avatar: String?, platform: String, onLogin: () -> Unit, onLogout: () -> Unit) {
+    GroupRow(
+        index, count, name ?: platform,
+        leading = { RemoteArtwork(avatar, CircleShape, Modifier.size(40.dp)) },
+        subtitle = if (name == null) "未登录" else platform,
+        dividerStart = 70.dp,
+        trailing = {
+            if (name == null) FilledTonalButton(onClick = onLogin) { Text("登录") }
+            else TextButton(onClick = onLogout) { Text("退出登录", color = MaterialTheme.colorScheme.error) }
+        },
+        onClick = if (name == null) onLogin else null,
+    )
 }
 
 @Composable
