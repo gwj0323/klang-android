@@ -20,7 +20,7 @@ android {
             applicationIdSuffix = ".debug"
         }
         release {
-            // æµ‹è¯•åˆ†å‘é˜¶æ®µç”¨è°ƒè¯•è¯ä¹¦ç­¾åï¼Œå¯ä»¥ç›´æŽ¥å®‰è£…ï¼›æ­£å¼ä¸Šæž¶å‰å†æ¢æˆç‹¬ç«‹çš„å‘å¸ƒè¯ä¹¦
+            // 测试分发阶段用调试证书签名，可以直接安装；正式上架前再换成独立的发布证书
             signingConfig = signingConfigs.getByName("debug")
             isMinifyEnabled = true
             isShrinkResources = true
