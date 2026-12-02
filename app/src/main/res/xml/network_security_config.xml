@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Android 9 起默认禁止明文 HTTP。网易云返回的封面和音频地址大多是 http://（p1.music.126.net、m701.music.126.net 等），
+  只对网易云自己的域名放行明文请求；其他域名仍然只允许 HTTPS。
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false" />
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="true">126.net</domain>
+        <domain includeSubdomains="true">127.net</domain>
+        <domain includeSubdomains="true">163.com</domain>
+        <domain includeSubdomains="true">netease.com</domain>
+    </domain-config>
+</network-security-config>
