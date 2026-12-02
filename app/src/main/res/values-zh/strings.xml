@@ -32,6 +32,9 @@
     <string name="show_lyrics">歌词</string>
     <string name="show_cover">封面</string>
 
+    <string name="play_next">下一首播放</string>
+    <string name="add_to_queue">加入播放队列</string>
+
     <string name="lyrics_loading">正在查找歌词…</string>
     <string name="lyrics_not_found">暂无歌词</string>
     <string name="lyrics_offline">暂无歌词（联网获取已关闭）</string>

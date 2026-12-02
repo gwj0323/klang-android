@@ -11,6 +11,7 @@ data class LyricLine(
     val text: String,
     val translation: String? = null,
     val words: List<LyricWord>? = null,
+    val roma: String? = null,
 )
 
 /** LRC / 增强 LRC 解析，对应 Windows 版 LyricsService 的解析规则。 */
@@ -59,6 +60,38 @@ object LrcParser {
         }
         return lines
     }
+
+    /**
+     * 解析一份歌词三件套：主歌词里自带的译文（同时间戳第二行）保留；
+     * 单独的翻译 / 罗马音按时间戳就近（±800ms）挂到主歌词行上。
+     */
+    fun parseBundle(bundle: io.github.gwj0323.klang.model.LyricBundle): List<LyricLine> {
+        var lines = parse(bundle.lrc)
+        if (lines.isEmpty()) return lines
+        if (bundle.trans.isNotBlank()) {
+            val trans = parse(bundle.trans)
+            lines = attach(lines, trans) { line, t -> line.copy(translation = t) }
+        }
+        if (bundle.roma.isNotBlank()) {
+            val roma = parse(bundle.roma)
+            lines = attach(lines, roma) { line, r -> line.copy(roma = r) }
+        }
+        return lines
+    }
+
+    private fun attach(main: List<LyricLine>, extra: List<LyricLine>, apply: (LyricLine, String) -> LyricLine): List<LyricLine> {
+        if (extra.isEmpty()) return main
+        var j = 0
+        return main.map { line ->
+            while (j < extra.size - 1 && extra[j + 1].timeMs <= line.timeMs + TOLERANCE_MS) j++
+            val e = extra[j]
+            if (kotlin.math.abs(e.timeMs - line.timeMs) <= TOLERANCE_MS && e.text != line.text && e.text.isNotBlank()) {
+                apply(line, e.text)
+            } else line
+        }
+    }
+
+    private const val TOLERANCE_MS = 800L
 
     /** 当前应高亮的行：最后一个 timeMs <= positionMs 的行；还没到第一行时返回 -1。 */
     fun activeIndex(lines: List<LyricLine>, positionMs: Long): Int {

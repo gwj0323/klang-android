@@ -1,18 +1,10 @@
 package io.github.gwj0323.klang.ui
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -22,12 +14,17 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.QueueMusic
+import androidx.compose.material.icons.filled.Bedtime
+import androidx.compose.material.icons.filled.ChatBubbleOutline
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Repeat
@@ -35,186 +32,266 @@ import androidx.compose.material.icons.filled.RepeatOne
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
-import androidx.compose.material3.FilledIconButton
+import androidx.compose.material.icons.filled.ThumbDown
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.Player
-import io.github.gwj0323.klang.LyricsState
-import io.github.gwj0323.klang.PlayerUiState
-import io.github.gwj0323.klang.R
-import io.github.gwj0323.klang.lyrics.LrcParser
-import io.github.gwj0323.klang.lyrics.LyricLine
+import androidx.media3.common.util.UnstableApi
+import io.github.gwj0323.klang.MainViewModel
+import io.github.gwj0323.klang.model.SongSource
+import kotlinx.coroutines.launch
 
+@androidx.annotation.OptIn(UnstableApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun NowPlayingScreen(
-    state: PlayerUiState,
-    lyrics: LyricsState,
-    onlineLyrics: Boolean,
-    onCollapse: () -> Unit,
-    onTogglePlay: () -> Unit,
-    onNext: () -> Unit,
-    onPrevious: () -> Unit,
-    onSeek: (Long) -> Unit,
-    onToggleShuffle: () -> Unit,
-    onCycleRepeat: () -> Unit,
-) {
-    var showLyrics by rememberSaveable { mutableStateOf(false) }
-    val scheme = MaterialTheme.colorScheme
+fun NowPlayingScreen(vm: MainViewModel, onCollapse: () -> Unit) {
+    val state by vm.player.collectAsStateWithLifecycle()
+    val lyrics by vm.lyrics.collectAsStateWithLifecycle()
+    val offset by vm.lyricOffset.collectAsStateWithLifecycle()
+    val liked by vm.neteaseLiked.collectAsStateWithLifecycle()
+    val fm by vm.fmMode.collectAsStateWithLifecycle()
+    val sleepAt by vm.sleepAt.collectAsStateWithLifecycle()
+    val showTrans by vm.settings.showTranslation.flow.collectAsStateWithLifecycle()
+    val showRoma by vm.settings.showRoma.flow.collectAsStateWithLifecycle()
+    val onlineLyrics by vm.settings.onlineLyrics.flow.collectAsStateWithLifecycle()
+    val song = state.song
+
+    val palette = rememberCoverPalette(song)
+    val pager = rememberPagerState(pageCount = { 2 })
+    val scope = rememberCoroutineScope()
+    val smoothPos = rememberSmoothPosition(state.positionMs, state.isPlaying, state.speed)
+
+    var menu by remember { mutableStateOf(false) }
+    var queueSheet by remember { mutableStateOf(false) }
+    var commentsSheet by remember { mutableStateOf(false) }
+    var sleepDialog by remember { mutableStateOf(false) }
+    var speedDialog by remember { mutableStateOf(false) }
+    var offsetDialog by remember { mutableStateOf(false) }
+
+    val isLiked = song?.source == SongSource.NETEASE && liked?.contains(song.id) == true
 
     Box(
         Modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(scheme.primaryContainer, scheme.surface)))
-            // 吞掉点击，避免点穿到下面的曲库
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
     ) {
-        Column(
-            Modifier
-                .fillMaxSize()
-                .systemBarsPadding()
-                .padding(horizontal = 24.dp),
-        ) {
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(top = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconButton(onClick = onCollapse) {
-                    Icon(Icons.Default.KeyboardArrowDown, contentDescription = stringResource(R.string.collapse))
-                }
-                Spacer(Modifier.weight(1f))
-                TextButton(onClick = { showLyrics = !showLyrics }) {
-                    Text(stringResource(if (showLyrics) R.string.show_cover else R.string.show_lyrics))
-                }
-            }
+        FluidBackground(palette, state.isPlaying)
 
-            AnimatedContent(
-                targetState = showLyrics,
-                transitionSpec = { fadeIn() togetherWith fadeOut() },
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-                label = "cover-lyrics",
-            ) { lyricsMode ->
-                if (lyricsMode) {
-                    LyricsView(
-                        lyrics = lyrics,
-                        onlineLyrics = onlineLyrics,
-                        positionMs = state.positionMs,
-                        onSeek = onSeek,
+        Column(Modifier.fillMaxSize().systemBarsPadding()) {
+            // 顶栏
+            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onCollapse) { Icon(Icons.Default.KeyboardArrowDown, "收起", tint = Color.White) }
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = when {
+                            fm -> "私人 FM"
+                            song?.source == SongSource.NETEASE -> "网易云音乐"
+                            song?.source == SongSource.QQ -> "QQ 音乐"
+                            else -> "本地音乐"
+                        },
+                        style = MaterialTheme.typography.labelLarge,
+                        color = Color.White.copy(alpha = 0.8f),
                     )
-                } else {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Artwork(
-                            uri = state.trackUri,
-                            shape = RoundedCornerShape(20.dp),
-                            large = true,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .aspectRatio(1f)
-                                .clickable { showLyrics = true },
-                        )
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("封面", "歌词").forEachIndexed { i, label ->
+                            Text(
+                                label,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = Color.White.copy(alpha = if (pager.currentPage == i) 1f else 0.45f),
+                                fontWeight = if (pager.currentPage == i) FontWeight.Bold else FontWeight.Normal,
+                                modifier = Modifier.clickable { scope.launch { pager.animateScrollToPage(i) } }.padding(4.dp),
+                            )
+                        }
+                    }
+                }
+                Box {
+                    IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, "更多", tint = Color.White) }
+                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        DropdownMenuItem(text = { Text(if (showTrans) "隐藏翻译" else "显示翻译") }, onClick = {
+                            vm.settings.showTranslation.value = !showTrans
+                            menu = false
+                        })
+                        DropdownMenuItem(text = { Text(if (showRoma) "隐藏罗马音" else "显示罗马音") }, onClick = {
+                            vm.settings.showRoma.value = !showRoma
+                            menu = false
+                        })
+                        DropdownMenuItem(text = { Text("歌词时间校准") }, onClick = {
+                            offsetDialog = true
+                            menu = false
+                        })
+                        DropdownMenuItem(text = { Text("重新查找歌词") }, onClick = {
+                            vm.reloadLyrics(clearCache = true)
+                            menu = false
+                        })
+                        DropdownMenuItem(text = { Text("播放速度（${"%.2f".format(state.speed)}×）") }, onClick = {
+                            speedDialog = true
+                            menu = false
+                        })
+                        DropdownMenuItem(text = { Text("睡眠定时") }, onClick = {
+                            sleepDialog = true
+                            menu = false
+                        })
                     }
                 }
             }
 
-            Spacer(Modifier.height(16.dp))
-            Text(
-                text = state.title,
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = listOf(state.artist.ifEmpty { stringResource(R.string.unknown_artist) }, state.album)
-                    .filter { it.isNotEmpty() }
-                    .joinToString(" · "),
-                style = MaterialTheme.typography.bodyLarge,
-                color = scheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            HorizontalPager(state = pager, modifier = Modifier.weight(1f).fillMaxWidth()) { page ->
+                if (page == 0) {
+                    Column(Modifier.fillMaxSize().padding(horizontal = 32.dp), verticalArrangement = Arrangement.Center) {
+                        SongArtwork(
+                            song,
+                            RoundedCornerShape(20.dp),
+                            Modifier.fillMaxWidth().aspectRatio(1f).clickable { scope.launch { pager.animateScrollToPage(1) } },
+                            large = true,
+                        )
+                        Spacer(Modifier.height(24.dp))
+                        // 封面页下方显示当前一句歌词
+                        val cur = (lyrics as? io.github.gwj0323.klang.LyricsState.Ready)?.lines?.let { lines ->
+                            lines.getOrNull(io.github.gwj0323.klang.lyrics.LrcParser.activeIndex(lines, smoothPos + offset))
+                        }
+                        Text(
+                            cur?.text.orEmpty(),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = Color.White.copy(alpha = 0.85f),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.fillMaxWidth().height(52.dp),
+                        )
+                    }
+                } else {
+                    LyricsPane(
+                        lyrics = lyrics,
+                        positionMs = smoothPos + offset,
+                        showTranslation = showTrans,
+                        showRoma = showRoma,
+                        onlineHint = if (song?.isLocal == true && !onlineLyrics) "暂无歌词（联网获取已关闭）" else "暂无歌词",
+                        onSeek = { vm.seekTo((it - offset).coerceAtLeast(0)) },
+                        onAlign = vm::alignLyricLine,
+                        modifier = Modifier.padding(horizontal = 28.dp),
+                    )
+                }
+            }
 
-            Spacer(Modifier.height(12.dp))
-            SeekBar(state = state, onSeek = onSeek)
+            // 歌名 + 喜欢 / 评论
+            Row(Modifier.fillMaxWidth().padding(horizontal = 28.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        song?.title.orEmpty(),
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        listOf(song?.artist?.ifEmpty { "未知歌手" }.orEmpty(), song?.album.orEmpty()).filter { it.isNotEmpty() }.joinToString(" · "),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = Color.White.copy(alpha = 0.7f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (song?.source == SongSource.NETEASE) {
+                    if (fm) IconButton(onClick = vm::fmTrashCurrent) { Icon(Icons.Default.ThumbDown, "不喜欢", tint = Color.White.copy(alpha = 0.8f)) }
+                    IconButton(onClick = vm::toggleLike) {
+                        Icon(
+                            if (isLiked) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                            "喜欢",
+                            tint = if (isLiked) Color(0xFFFF5A6E) else Color.White,
+                        )
+                    }
+                    IconButton(onClick = {
+                        vm.loadComments()
+                        commentsSheet = true
+                    }) { Icon(Icons.Default.ChatBubbleOutline, "评论", tint = Color.White) }
+                }
+            }
+
+            ImmersiveSeekBar(state.positionMs, state.durationMs, vm::seekTo)
 
             Row(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 12.dp),
+                Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(onClick = onToggleShuffle) {
-                    Icon(
-                        Icons.Default.Shuffle,
-                        contentDescription = stringResource(R.string.shuffle),
-                        tint = if (state.shuffle) scheme.primary else scheme.onSurfaceVariant,
-                    )
+                IconButton(onClick = vm::toggleShuffle) {
+                    Icon(Icons.Default.Shuffle, "随机", tint = if (state.shuffle) palette.accent else Color.White.copy(alpha = 0.6f))
                 }
-                IconButton(onClick = onPrevious, modifier = Modifier.size(56.dp)) {
-                    Icon(
-                        Icons.Default.SkipPrevious,
-                        contentDescription = stringResource(R.string.previous),
-                        modifier = Modifier.size(36.dp),
-                    )
+                IconButton(onClick = vm::previous, modifier = Modifier.size(56.dp)) {
+                    Icon(Icons.Default.SkipPrevious, "上一首", tint = Color.White, modifier = Modifier.size(38.dp))
                 }
-                FilledIconButton(onClick = onTogglePlay, modifier = Modifier.size(72.dp)) {
+                Box(
+                    Modifier.size(72.dp).clickable(onClick = vm::togglePlay),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(Modifier.size(72.dp).padding(2.dp)) {
+                        androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) { drawCircle(Color.White) }
+                    }
                     Icon(
-                        imageVector = if (state.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                        contentDescription = stringResource(if (state.isPlaying) R.string.pause else R.string.play),
+                        if (state.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                        if (state.isPlaying) "暂停" else "播放",
+                        tint = Color.Black,
                         modifier = Modifier.size(40.dp),
                     )
                 }
-                IconButton(onClick = onNext, enabled = state.hasNext, modifier = Modifier.size(56.dp)) {
+                IconButton(onClick = vm::next, enabled = state.hasNext, modifier = Modifier.size(56.dp)) {
+                    Icon(Icons.Default.SkipNext, "下一首", tint = Color.White.copy(alpha = if (state.hasNext) 1f else 0.4f), modifier = Modifier.size(38.dp))
+                }
+                IconButton(onClick = vm::cycleRepeat) {
                     Icon(
-                        Icons.Default.SkipNext,
-                        contentDescription = stringResource(R.string.next),
-                        modifier = Modifier.size(36.dp),
+                        if (state.repeatMode == Player.REPEAT_MODE_ONE) Icons.Default.RepeatOne else Icons.Default.Repeat,
+                        "循环",
+                        tint = if (state.repeatMode != Player.REPEAT_MODE_OFF) palette.accent else Color.White.copy(alpha = 0.6f),
                     )
                 }
-                IconButton(onClick = onCycleRepeat) {
-                    Icon(
-                        imageVector = if (state.repeatMode == Player.REPEAT_MODE_ONE) Icons.Default.RepeatOne else Icons.Default.Repeat,
-                        contentDescription = stringResource(R.string.repeat),
-                        tint = if (state.repeatMode != Player.REPEAT_MODE_OFF) scheme.primary else scheme.onSurfaceVariant,
-                    )
+            }
+            Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                IconButton(onClick = { sleepDialog = true }) {
+                    Icon(Icons.Default.Bedtime, "睡眠定时", tint = if (sleepAt > 0) palette.accent else Color.White.copy(alpha = 0.6f))
+                }
+                IconButton(onClick = { queueSheet = true }) {
+                    Icon(Icons.AutoMirrored.Filled.QueueMusic, "播放队列", tint = Color.White.copy(alpha = 0.8f))
                 }
             }
             Spacer(Modifier.height(8.dp))
         }
     }
+
+    if (queueSheet) QueueSheet(vm) { queueSheet = false }
+    if (commentsSheet) CommentsSheet(vm) { commentsSheet = false }
+    if (sleepDialog) SleepDialog(sleepAt, onPick = vm::setSleepTimer) { sleepDialog = false }
+    if (speedDialog) SpeedDialog(state.speed, onPick = vm::setSpeed) { speedDialog = false }
+    if (offsetDialog) OffsetDialog(offset, onNudge = vm::nudgeLyricOffset, onReset = vm::resetLyricOffset) { offsetDialog = false }
 }
 
 @Composable
-private fun SeekBar(state: PlayerUiState, onSeek: (Long) -> Unit) {
-    // 拖动时显示手指位置，松手才真正跳转
+private fun ImmersiveSeekBar(positionMs: Long, durationMs: Long, onSeek: (Long) -> Unit) {
     var dragging by remember { mutableStateOf<Float?>(null) }
-    val duration = state.durationMs.coerceAtLeast(1)
-    val fraction = dragging ?: (state.positionMs.toFloat() / duration).coerceIn(0f, 1f)
-
-    Column {
+    val duration = durationMs.coerceAtLeast(1)
+    val fraction = dragging ?: (positionMs.toFloat() / duration).coerceIn(0f, 1f)
+    Column(Modifier.padding(horizontal = 24.dp)) {
         Slider(
             value = fraction,
             onValueChange = { dragging = it },
@@ -222,93 +299,99 @@ private fun SeekBar(state: PlayerUiState, onSeek: (Long) -> Unit) {
                 dragging?.let { onSeek((it * duration).toLong()) }
                 dragging = null
             },
-            enabled = state.durationMs > 0,
+            enabled = durationMs > 0,
+            colors = SliderDefaults.colors(
+                thumbColor = Color.White,
+                activeTrackColor = Color.White,
+                inactiveTrackColor = Color.White.copy(alpha = 0.25f),
+            ),
         )
         Row(Modifier.fillMaxWidth()) {
             Text(
-                formatDuration(if (dragging != null) (fraction * duration).toLong() else state.positionMs),
+                formatDuration(if (dragging != null) (fraction * duration).toLong() else positionMs),
                 style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = Color.White.copy(alpha = 0.7f),
             )
             Spacer(Modifier.weight(1f))
-            Text(
-                formatDuration(state.durationMs),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            Text(formatDuration(durationMs), style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.7f))
         }
     }
 }
 
 @Composable
-private fun LyricsView(
-    lyrics: LyricsState,
-    onlineLyrics: Boolean,
-    positionMs: Long,
-    onSeek: (Long) -> Unit,
-) {
-    when (lyrics) {
-        is LyricsState.Ready -> SyncedLyrics(lyrics.lines, positionMs, onSeek)
-        else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            val text = when (lyrics) {
-                LyricsState.Loading -> stringResource(R.string.lyrics_loading)
-                else -> stringResource(if (onlineLyrics) R.string.lyrics_not_found else R.string.lyrics_offline)
+private fun SleepDialog(sleepAt: Long, onPick: (Int) -> Unit, onDismiss: () -> Unit) {
+    val left = if (sleepAt > 0) ((sleepAt - android.os.SystemClock.elapsedRealtime()) / 60_000).coerceAtLeast(0) else -1
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("睡眠定时") },
+        text = {
+            Column {
+                if (left >= 0) Text("还剩约 ${left + 1} 分钟", modifier = Modifier.padding(bottom = 8.dp))
+                listOf(15, 30, 45, 60, 90).forEach { m ->
+                    Text(
+                        "$m 分钟后暂停",
+                        modifier = Modifier.fillMaxWidth().clickable { onPick(m); onDismiss() }.padding(vertical = 10.dp),
+                    )
+                }
             }
-            Text(text, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
-}
-
-@Composable
-private fun SyncedLyrics(lines: List<LyricLine>, positionMs: Long, onSeek: (Long) -> Unit) {
-    val active = remember(lines, positionMs) { LrcParser.activeIndex(lines, positionMs) }
-    val listState = rememberLazyListState()
-
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        // 上方留出约三分之一的空白，当前行滚到这个位置
-        val topPad = maxHeight * 0.33f
-        LaunchedEffect(active, lines) {
-            if (active >= 0) listState.animateScrollToItem(active)
-        }
-        LazyColumn(
-            state = listState,
-            contentPadding = PaddingValues(top = topPad, bottom = maxHeight - topPad),
-            modifier = Modifier.fillMaxSize(),
-        ) {
-            itemsIndexed(lines) { index, line ->
-                LyricRow(line = line, isActive = index == active, onClick = { onSeek(line.timeMs) })
-            }
-        }
-    }
-}
-
-@Composable
-private fun LyricRow(line: LyricLine, isActive: Boolean, onClick: () -> Unit) {
-    val scheme = MaterialTheme.colorScheme
-    val color by animateColorAsState(
-        targetValue = if (isActive) scheme.onSurface else scheme.onSurface.copy(alpha = 0.38f),
-        label = "lyric-color",
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("关闭") } },
+        dismissButton = if (sleepAt > 0) ({ TextButton(onClick = { onPick(0); onDismiss() }) { Text("取消定时") } }) else null,
     )
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(vertical = 10.dp),
-    ) {
-        Text(
-            text = line.text,
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium,
-            color = color,
-            textAlign = TextAlign.Start,
-        )
-        line.translation?.let {
-            Text(
-                text = it,
-                style = MaterialTheme.typography.bodyLarge,
-                color = color,
-                modifier = Modifier.padding(top = 2.dp),
-            )
-        }
-    }
+}
+
+@Composable
+private fun SpeedDialog(speed: Float, onPick: (Float) -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("播放速度（不变调）") },
+        text = {
+            Column {
+                listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f).forEach { s ->
+                    Text(
+                        "${s}×" + if (s == speed) "  ✓" else "",
+                        modifier = Modifier.fillMaxWidth().clickable { onPick(s); onDismiss() }.padding(vertical = 10.dp),
+                    )
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("关闭") } },
+    )
+}
+
+@Composable
+private fun OffsetDialog(offset: Long, onNudge: (Long) -> Unit, onReset: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("歌词时间校准") },
+        text = {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    when {
+                        offset > 0 -> "歌词提前 ${offset / 1000.0} 秒"
+                        offset < 0 -> "歌词延后 ${-offset / 1000.0} 秒"
+                        else -> "未校准"
+                    },
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                Spacer(Modifier.height(12.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = { onNudge(-500) }) { Text("延后 0.5s") }
+                    TextButton(onClick = { onNudge(500) }) { Text("提前 0.5s") }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = { onNudge(-100) }) { Text("延后 0.1s") }
+                    TextButton(onClick = { onNudge(100) }) { Text("提前 0.1s") }
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "提示：在歌词页长按“正在演唱的那一句”可自动对齐。按歌曲分别保存。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("完成") } },
+        dismissButton = { TextButton(onClick = onReset) { Text("重置") } },
+    )
 }

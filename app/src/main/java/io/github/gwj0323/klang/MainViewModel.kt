@@ -2,27 +2,28 @@ package io.github.gwj0323.klang
 
 import android.app.Application
 import android.content.ComponentName
-import android.content.Context
-import android.net.Uri
-import androidx.core.content.edit
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.media3.common.C
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
-import io.github.gwj0323.klang.data.LocalLibrary
-import io.github.gwj0323.klang.data.Track
 import io.github.gwj0323.klang.lyrics.LrcParser
 import io.github.gwj0323.klang.lyrics.LyricLine
-import io.github.gwj0323.klang.lyrics.LyricsRepository
-import io.github.gwj0323.klang.lyrics.LyricsRequest
+import io.github.gwj0323.klang.model.Comment
+import io.github.gwj0323.klang.model.Song
+import io.github.gwj0323.klang.model.SongSource
 import io.github.gwj0323.klang.playback.PlaybackService
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
@@ -34,7 +35,7 @@ import kotlinx.coroutines.launch
 sealed interface LibraryState {
     data class NeedsPermission(val permanentlyDenied: Boolean = false) : LibraryState
     data object Loading : LibraryState
-    data class Ready(val tracks: List<Track>) : LibraryState
+    data class Ready(val tracks: List<Song>) : LibraryState
     data class Error(val message: String) : LibraryState
 }
 
@@ -42,31 +43,34 @@ sealed interface LyricsState {
     data object None : LyricsState
     data object Loading : LyricsState
     data object NotFound : LyricsState
-    data class Ready(val lines: List<LyricLine>) : LyricsState
+    data class Ready(val lines: List<LyricLine>, val hasWords: Boolean) : LyricsState
 }
 
 data class PlayerUiState(
     val connected: Boolean = false,
-    val mediaId: String? = null,
-    val title: String = "",
-    val artist: String = "",
-    val album: String = "",
+    val song: Song? = null,
     val isPlaying: Boolean = false,
+    val isBuffering: Boolean = false,
     val positionMs: Long = 0,
     val durationMs: Long = 0,
+    val bufferedMs: Long = 0,
     val shuffle: Boolean = false,
     val repeatMode: Int = Player.REPEAT_MODE_OFF,
     val hasNext: Boolean = false,
+    val queueIndex: Int = -1,
+    val speed: Float = 1f,
 ) {
-    /** 当前曲目的 URI，用来取内嵌封面。 */
-    val trackUri: Uri? get() = mediaId?.let(Uri::parse)
+    val mediaId: String? get() = song?.key
 }
 
+/** 播放、队列、歌词、喜欢、私人 FM 与本地曲库。 */
+@androidx.annotation.OptIn(UnstableApi::class)
 class MainViewModel(app: Application) : AndroidViewModel(app) {
 
-    private val library = LocalLibrary(app)
-    private val lyricsRepo = LyricsRepository(app)
-    private val prefs = app.getSharedPreferences("settings", Context.MODE_PRIVATE)
+    private val g = app.graph
+    val settings = g.settings
+
+    // ---------------- 本地曲库 ----------------
 
     private val _library = MutableStateFlow<LibraryState>(LibraryState.NeedsPermission())
     val libraryState: StateFlow<LibraryState> = _library.asStateFlow()
@@ -74,8 +78,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val _query = MutableStateFlow("")
     val query: StateFlow<String> = _query.asStateFlow()
 
-    /** 曲库按搜索词过滤后的结果。 */
-    val visibleTracks: StateFlow<List<Track>> = combine(_library, _query) { state, q ->
+    val visibleTracks: StateFlow<List<Song>> = combine(_library, _query) { state, q ->
         val all = (state as? LibraryState.Ready)?.tracks.orEmpty()
         val needle = q.trim()
         if (needle.isEmpty()) all
@@ -86,33 +89,75 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    // ---------------- 播放 ----------------
+
     private val _player = MutableStateFlow(PlayerUiState())
     val player: StateFlow<PlayerUiState> = _player.asStateFlow()
+
+    private val _queue = MutableStateFlow<List<Song>>(emptyList())
+    val queue: StateFlow<List<Song>> = _queue.asStateFlow()
 
     private val _lyrics = MutableStateFlow<LyricsState>(LyricsState.None)
     val lyrics: StateFlow<LyricsState> = _lyrics.asStateFlow()
 
-    private val _onlineLyrics = MutableStateFlow(prefs.getBoolean(KEY_ONLINE_LYRICS, true))
-    val onlineLyrics: StateFlow<Boolean> = _onlineLyrics.asStateFlow()
+    private val _lyricOffset = MutableStateFlow(0L)
+    val lyricOffset: StateFlow<Long> = _lyricOffset.asStateFlow()
+
+    private val _comments = MutableStateFlow<Pair<List<Comment>, Long>?>(null)
+    val comments: StateFlow<Pair<List<Comment>, Long>?> = _comments.asStateFlow()
+
+    /** 一次性提示（播放失败、操作结果等）。 */
+    private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 4)
+    val messages: SharedFlow<String> = _messages.asSharedFlow()
+
+    /** 私人 FM 模式：快播完时自动续上。 */
+    private val _fmMode = MutableStateFlow(false)
+    val fmMode: StateFlow<Boolean> = _fmMode.asStateFlow()
+
+    /** 睡眠定时：到点的时间戳（elapsed），0 = 未设置。 */
+    private val _sleepAt = MutableStateFlow(0L)
+    val sleepAt: StateFlow<Long> = _sleepAt.asStateFlow()
+    private var sleepJob: Job? = null
+
+    val neteaseLiked = g.netease.liked
 
     private var controller: MediaController? = null
-    private var tracksById: Map<String, Track> = emptyMap()
     private var lyricsJob: Job? = null
-    private var lyricsForId: String? = null
+    private var lyricsForKey: String? = null
+    private var fmLoading = false
 
     private val listener = object : Player.Listener {
-        override fun onEvents(player: Player, events: Player.Events) = sync()
+        override fun onEvents(player: Player, events: Player.Events) {
+            if (events.contains(Player.EVENT_TIMELINE_CHANGED)) syncQueue()
+            sync()
+        }
+
+        override fun onPlayerError(error: PlaybackException) {
+            val msg = generateSequence(error as Throwable) { it.cause }.mapNotNull { it.message }
+                .firstOrNull { it.any { ch -> ch.code > 127 } } ?: error.errorCodeName
+            _messages.tryEmit("无法播放：$msg")
+            controller?.let { c ->
+                if (c.hasNextMediaItem()) {
+                    c.seekToNextMediaItem()
+                    c.prepare()
+                    c.play()
+                }
+            }
+        }
     }
 
     init {
         connect()
-        // 播放中每 200ms 刷新一次进度（驱动进度条和歌词滚动）
         viewModelScope.launch {
             while (isActive) {
                 controller?.let { c ->
-                    if (c.isPlaying) _player.update { it.copy(positionMs = c.currentPosition.coerceAtLeast(0)) }
+                    if (c.isPlaying) {
+                        _player.update {
+                            it.copy(positionMs = c.currentPosition.coerceAtLeast(0), bufferedMs = c.bufferedPosition)
+                        }
+                    }
                 }
-                delay(200)
+                delay(120)
             }
         }
     }
@@ -125,6 +170,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 ?: return@launch
             controller = c
             c.addListener(listener)
+            syncQueue()
             sync()
         }
     }
@@ -134,14 +180,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun refreshLibrary() {
         viewModelScope.launch {
             if (_library.value !is LibraryState.Ready) _library.value = LibraryState.Loading
-            _library.value = runCatching { library.queryTracks() }.fold(
-                onSuccess = { tracks ->
-                    tracksById = tracks.associateBy { it.mediaId }
-                    LibraryState.Ready(tracks)
-                },
+            _library.value = runCatching { g.localLibrary.queryTracks() }.fold(
+                onSuccess = { LibraryState.Ready(it) },
                 onFailure = { LibraryState.Error(it.message.orEmpty()) },
             )
-            sync()
         }
     }
 
@@ -155,21 +197,59 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---- 播放控制 ----
 
-    fun play(tracks: List<Track>, index: Int) {
+    fun play(songs: List<Song>, index: Int, shuffle: Boolean = false) {
         val c = controller ?: return
-        c.shuffleModeEnabled = false
-        c.setMediaItems(tracks.map { it.toMediaItem() }, index, 0L)
+        if (songs.isEmpty()) return
+        _fmMode.value = false
+        c.shuffleModeEnabled = shuffle
+        c.setMediaItems(songs.map { it.toMediaItem() }, index.coerceIn(0, songs.lastIndex), 0L)
         c.prepare()
         c.play()
     }
 
-    fun shuffleAll(tracks: List<Track>) {
+    fun shuffleAll(songs: List<Song>) {
+        if (songs.isEmpty()) return
+        play(songs, songs.indices.random(), shuffle = true)
+    }
+
+    fun playNext(song: Song) {
         val c = controller ?: return
-        if (tracks.isEmpty()) return
-        c.setMediaItems(tracks.map { it.toMediaItem() }, tracks.indices.random(), 0L)
-        c.shuffleModeEnabled = true
+        if (c.mediaItemCount == 0) return play(listOf(song), 0)
+        c.addMediaItem(c.currentMediaItemIndex + 1, song.toMediaItem())
+        _messages.tryEmit("已添加到下一首播放")
+    }
+
+    fun addToQueue(song: Song) {
+        val c = controller ?: return
+        if (c.mediaItemCount == 0) return play(listOf(song), 0)
+        c.addMediaItem(song.toMediaItem())
+        _messages.tryEmit("已添加到播放队列")
+    }
+
+    fun playQueueIndex(index: Int) {
+        val c = controller ?: return
+        if (index !in 0 until c.mediaItemCount) return
+        c.seekToDefaultPosition(index)
         c.prepare()
         c.play()
+    }
+
+    fun removeFromQueue(index: Int) {
+        val c = controller ?: return
+        if (index in 0 until c.mediaItemCount) c.removeMediaItem(index)
+    }
+
+    fun moveInQueue(from: Int, to: Int) {
+        val c = controller ?: return
+        if (from in 0 until c.mediaItemCount && to in 0 until c.mediaItemCount) c.moveMediaItem(from, to)
+    }
+
+    fun clearQueue() {
+        controller?.run {
+            stop()
+            clearMediaItems()
+        }
+        _fmMode.value = false
     }
 
     fun togglePlay() {
@@ -213,64 +293,188 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    // ---- 设置 ----
+    /** 变速（不变调）：0.5×–2.0×。 */
+    fun setSpeed(speed: Float) {
+        controller?.setPlaybackSpeed(speed.coerceIn(0.5f, 2f))
+    }
 
-    fun setOnlineLyrics(enabled: Boolean) {
-        prefs.edit { putBoolean(KEY_ONLINE_LYRICS, enabled) }
-        _onlineLyrics.value = enabled
-        if (enabled && _lyrics.value == LyricsState.NotFound) {
-            lyricsForId = null
-            sync()
+    // ---- 私人 FM ----
+
+    fun startPersonalFm() {
+        viewModelScope.launch {
+            val songs = runCatching { g.netease.personalFm() }.getOrDefault(emptyList())
+            if (songs.isEmpty()) {
+                _messages.tryEmit("私人 FM 暂时取不到歌曲，请确认已登录网易云")
+                return@launch
+            }
+            play(songs, 0)
+            _fmMode.value = true
+        }
+    }
+
+    /** FM 里“不喜欢”：告诉网易云并跳过。 */
+    fun fmTrashCurrent() {
+        val song = _player.value.song ?: return
+        viewModelScope.launch { runCatching { g.netease.fmTrash(song.id) } }
+        next()
+    }
+
+    private fun topUpFm() {
+        val c = controller ?: return
+        if (!_fmMode.value || fmLoading) return
+        if (c.mediaItemCount - c.currentMediaItemIndex > 2) return
+        fmLoading = true
+        viewModelScope.launch {
+            val more = runCatching { g.netease.personalFm() }.getOrDefault(emptyList())
+            controller?.addMediaItems(more.map { it.toMediaItem() })
+            fmLoading = false
+        }
+    }
+
+    // ---- 喜欢 ----
+
+    fun toggleLike() {
+        val song = _player.value.song ?: return
+        if (song.source != SongSource.NETEASE) return
+        val liked = g.netease.liked.value?.contains(song.id) == true
+        viewModelScope.launch {
+            val ok = runCatching { g.netease.setLiked(song.id, !liked) }.getOrDefault(false)
+            _messages.tryEmit(
+                when {
+                    !ok -> "操作失败，请确认已登录网易云"
+                    liked -> "已取消喜欢"
+                    else -> "已添加到我喜欢的音乐"
+                }
+            )
+        }
+    }
+
+    // ---- 歌词 ----
+
+    fun nudgeLyricOffset(deltaMs: Long) {
+        val song = _player.value.song ?: return
+        val v = _lyricOffset.value + deltaMs
+        _lyricOffset.value = v
+        g.lyrics.setOffsetMs(song, v)
+    }
+
+    fun resetLyricOffset() {
+        val song = _player.value.song ?: return
+        _lyricOffset.value = 0
+        g.lyrics.setOffsetMs(song, 0)
+    }
+
+    /** 把正在显示的这一句对齐到当前播放位置（点“正在演唱的那一句”自动对齐）。 */
+    fun alignLyricLine(line: LyricLine) {
+        val song = _player.value.song ?: return
+        val v = line.timeMs - _player.value.positionMs
+        _lyricOffset.value = v
+        g.lyrics.setOffsetMs(song, v)
+        _messages.tryEmit("歌词已对齐（${if (v >= 0) "提前" else "延后"} ${kotlin.math.abs(v) / 1000.0} 秒）")
+    }
+
+    fun reloadLyrics(clearCache: Boolean) {
+        val song = _player.value.song ?: return
+        viewModelScope.launch {
+            if (clearCache) g.lyrics.clear(song)
+            lyricsForKey = null
+            loadLyrics(song)
+        }
+    }
+
+    // ---- 评论 ----
+
+    fun loadComments() {
+        val song = _player.value.song ?: return
+        _comments.value = null
+        if (song.source != SongSource.NETEASE) {
+            _comments.value = emptyList<Comment>() to 0L
+            return
+        }
+        viewModelScope.launch {
+            _comments.value = runCatching { g.netease.hotComments(song.id) }.getOrNull() ?: (emptyList<Comment>() to 0L)
+        }
+    }
+
+    // ---- 缓存 ----
+
+    fun clearCloudCache() {
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val cache = g.audioCache
+            val before = cache.cacheSpace
+            cache.keys.toList().forEach { runCatching { cache.removeResource(it) } }
+            _messages.tryEmit("已清除 ${(before - cache.cacheSpace) / 1024 / 1024} MB 缓存")
+        }
+    }
+
+    // ---- 睡眠定时 ----
+
+    fun setSleepTimer(minutes: Int) {
+        sleepJob?.cancel()
+        if (minutes <= 0) {
+            _sleepAt.value = 0
+            return
+        }
+        val at = android.os.SystemClock.elapsedRealtime() + minutes * 60_000L
+        _sleepAt.value = at
+        sleepJob = viewModelScope.launch {
+            while (android.os.SystemClock.elapsedRealtime() < at) delay(1000)
+            controller?.pause()
+            _sleepAt.value = 0
+            _messages.tryEmit("睡眠定时已到，已暂停播放")
         }
     }
 
     // ---- 内部 ----
 
+    private fun syncQueue() {
+        val c = controller ?: return
+        _queue.value = (0 until c.mediaItemCount).mapNotNull { Song.fromMediaItem(c.getMediaItemAt(it)) }
+    }
+
     private fun sync() {
         val c = controller ?: return
-        val md = c.mediaMetadata
-        val id = c.currentMediaItem?.mediaId
-        val track = id?.let { tracksById[it] }
-        val duration = c.duration.takeIf { it != C.TIME_UNSET }?.coerceAtLeast(0)
-            ?: track?.durationMs ?: 0L
+        val song = c.currentMediaItem?.let(Song::fromMediaItem)
+        val duration = c.duration.takeIf { it != C.TIME_UNSET }?.coerceAtLeast(0) ?: song?.durationMs ?: 0L
 
         _player.value = PlayerUiState(
             connected = true,
-            mediaId = id,
-            title = md.title?.toString() ?: track?.title.orEmpty(),
-            artist = md.artist?.toString() ?: track?.artist.orEmpty(),
-            album = md.albumTitle?.toString() ?: track?.album.orEmpty(),
+            song = song,
             isPlaying = c.isPlaying,
+            isBuffering = c.playbackState == Player.STATE_BUFFERING,
             positionMs = c.currentPosition.coerceAtLeast(0),
             durationMs = duration,
+            bufferedMs = c.bufferedPosition,
             shuffle = c.shuffleModeEnabled,
             repeatMode = c.repeatMode,
             hasNext = c.hasNextMediaItem(),
+            queueIndex = c.currentMediaItemIndex,
+            speed = c.playbackParameters.speed,
         )
 
-        if (id != lyricsForId) loadLyrics(id, track)
+        if (song?.key != lyricsForKey) {
+            _comments.value = null
+            if (song != null) {
+                _lyricOffset.value = g.lyrics.offsetMs(song)
+                loadLyrics(song)
+            } else {
+                lyricsJob?.cancel()
+                lyricsForKey = null
+                _lyrics.value = LyricsState.None
+            }
+            topUpFm()
+        }
     }
 
-    private fun loadLyrics(id: String?, track: Track?) {
+    private fun loadLyrics(song: Song) {
         lyricsJob?.cancel()
-        lyricsForId = id
-        if (id == null) {
-            _lyrics.value = LyricsState.None
-            return
-        }
-        val p = _player.value
-        val req = LyricsRequest(
-            key = Uri.parse(id).lastPathSegment ?: id.hashCode().toString(),
-            title = track?.title ?: p.title,
-            artist = track?.artist ?: p.artist,
-            album = track?.album ?: p.album,
-            durationMs = track?.durationMs ?: p.durationMs,
-        )
+        lyricsForKey = song.key
         _lyrics.value = LyricsState.Loading
         lyricsJob = viewModelScope.launch {
-            val lrc = lyricsRepo.load(req, _onlineLyrics.value)
-            val lines = lrc?.let(LrcParser::parse).orEmpty()
-            _lyrics.value = if (lines.isEmpty()) LyricsState.NotFound else LyricsState.Ready(lines)
+            val bundle = g.lyrics.load(song, settings.onlineLyrics.value)
+            val lines = bundle?.let(LrcParser::parseBundle).orEmpty()
+            _lyrics.value = if (lines.isEmpty()) LyricsState.NotFound
+            else LyricsState.Ready(lines, lines.any { !it.words.isNullOrEmpty() })
         }
     }
 
@@ -281,9 +485,5 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
         controller = null
         super.onCleared()
-    }
-
-    private companion object {
-        const val KEY_ONLINE_LYRICS = "online_lyrics"
     }
 }

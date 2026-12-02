@@ -1,52 +1,110 @@
 package io.github.gwj0323.klang.lyrics
 
 import android.content.Context
+import androidx.media3.common.util.UnstableApi
+import io.github.gwj0323.klang.AppGraph
+import io.github.gwj0323.klang.model.LyricBundle
+import io.github.gwj0323.klang.model.Song
+import io.github.gwj0323.klang.model.SongSource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.json.JSONObject
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.math.abs
 
-data class LyricsRequest(
-    /** 缓存键（MediaStore 曲目 ID）。 */
-    val key: String,
-    val title: String,
-    val artist: String,
-    val album: String,
-    val durationMs: Long,
-)
-
-/** 歌词来源：先查本地缓存，再（允许时）联网查 LRCLIB；找到的写进应用私有目录的缓存。 */
-class LyricsRepository(context: Context) {
+/**
+ * 歌词来源，对应 Windows 版的多来源策略：
+ * - 网易云 / QQ 音乐曲目：用各自平台的歌词（网易云带逐字歌词、翻译、罗马音）；
+ * - 本地歌曲：缓存 → 网易云按歌名歌手时长匹配（能拿到逐字和翻译）→ LRCLIB。
+ * 结果缓存在应用私有目录；每首歌的时间偏移也存在这里。
+ */
+@androidx.annotation.OptIn(UnstableApi::class)
+class LyricsRepository(context: Context, private val graph: AppGraph) {
     private val cacheDir = File(context.filesDir, "lyrics")
+    private val offsetPrefs = context.getSharedPreferences("lyric_offsets", Context.MODE_PRIVATE)
 
-    /** 本次运行里确认查不到的曲目，避免反复请求。网络错误不记入。 */
+    /** 本次运行里确认查不到的歌曲，避免反复请求。网络错误不记入。 */
     private val misses: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
-    suspend fun load(req: LyricsRequest, allowOnline: Boolean): String? = withContext(Dispatchers.IO) {
-        val file = File(cacheDir, safeName(req.key) + ".lrc")
-        if (file.isFile) {
-            return@withContext runCatching { file.readText() }.getOrNull()
-        }
-        if (!allowOnline || req.key in misses) return@withContext null
+    suspend fun load(song: Song, allowOnline: Boolean): LyricBundle? = withContext(Dispatchers.IO) {
+        val file = File(cacheDir, safeName(song.key) + ".json")
+        readCache(file)?.let { return@withContext it }
 
-        val lrc = try {
-            LrclibClient.fetchSynced(req.title, req.artist, req.album, req.durationMs)
+        val isCloud = song.source != SongSource.LOCAL
+        if ((!isCloud && !allowOnline) || song.key in misses) return@withContext null
+
+        val bundle = try {
+            when (song.source) {
+                SongSource.NETEASE -> graph.netease.lyrics(song.id)
+                SongSource.QQ -> graph.qq.lyrics(song.id)
+                SongSource.LOCAL -> fetchForLocal(song)
+            }
         } catch (e: IOException) {
             return@withContext null
         } catch (e: org.json.JSONException) {
             null
         }
 
-        if (lrc != null) {
-            runCatching {
-                cacheDir.mkdirs()
-                file.writeText(lrc)
-            }
+        if (bundle != null && !bundle.isEmpty) {
+            writeCache(file, bundle)
+            bundle
         } else {
-            misses += req.key
+            misses += song.key
+            null
         }
-        lrc
+    }
+
+    /** 本地歌曲：先在网易云按歌名 + 歌手搜，时长差 3 秒内才算同一首；再退到 LRCLIB。 */
+    private suspend fun fetchForLocal(song: Song): LyricBundle? {
+        runCatching {
+            val q = listOf(song.title, song.artist).filter { it.isNotBlank() }.joinToString(" ")
+            val hits = graph.netease.search(q, 10)
+            val match = hits.firstOrNull { hit ->
+                (song.durationMs <= 0 || hit.durationMs <= 0 || abs(hit.durationMs - song.durationMs) <= 3000) &&
+                    hit.title.equals(song.title, ignoreCase = true)
+            } ?: hits.firstOrNull { hit ->
+                song.durationMs > 0 && hit.durationMs > 0 && abs(hit.durationMs - song.durationMs) <= 2000
+            }
+            match?.let { graph.netease.lyrics(it.id) }?.takeIf { !it.isEmpty }
+        }.getOrNull()?.let { return it }
+
+        return LrclibClient.fetchSynced(song.title, song.artist, song.album, song.durationMs)?.let { LyricBundle(it) }
+    }
+
+    /** 用户手动换的歌词（比如在搜索结果里挑的），覆盖缓存。 */
+    suspend fun saveChosen(song: Song, bundle: LyricBundle) = withContext(Dispatchers.IO) {
+        misses -= song.key
+        writeCache(File(cacheDir, safeName(song.key) + ".json"), bundle)
+    }
+
+    suspend fun clear(song: Song) = withContext(Dispatchers.IO) {
+        misses -= song.key
+        File(cacheDir, safeName(song.key) + ".json").delete()
+    }
+
+    // ---- 时间校准（整体提前 / 延后，按歌曲保存） ----
+
+    fun offsetMs(song: Song): Long = offsetPrefs.getLong(song.key, 0L)
+
+    fun setOffsetMs(song: Song, ms: Long) {
+        offsetPrefs.edit().apply { if (ms == 0L) remove(song.key) else putLong(song.key, ms) }.apply()
+    }
+
+    private fun readCache(file: File): LyricBundle? {
+        if (!file.isFile) return null
+        return runCatching {
+            val o = JSONObject(file.readText())
+            LyricBundle(o.optString("lrc"), o.optString("trans"), o.optString("roma"))
+        }.getOrNull()?.takeIf { !it.isEmpty }
+    }
+
+    private fun writeCache(file: File, b: LyricBundle) {
+        runCatching {
+            cacheDir.mkdirs()
+            file.writeText(JSONObject().put("lrc", b.lrc).put("trans", b.trans).put("roma", b.roma).toString())
+        }
     }
 
     private fun safeName(key: String) = key.replace(Regex("[^A-Za-z0-9_.-]"), "_")

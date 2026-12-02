@@ -1,0 +1,128 @@
+package io.github.gwj0323.klang.cloud.netease
+
+import android.util.Base64
+import okhttp3.FormBody
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
+import org.json.JSONObject
+import java.io.IOException
+import java.net.URLEncoder
+import javax.crypto.Cipher
+import javax.crypto.spec.IvParameterSpec
+import javax.crypto.spec.SecretKeySpec
+
+/**
+ * 网易云 WeAPI 加密（与 Windows 版 NeteaseCrypto 相同，源自 pyncm，GPL-3.0）。
+ * 参数两次 AES-CBC 加密，第二次的密钥用固定的 RSA 密文 encSecKey 传递，省去每次现场做 RSA。
+ */
+internal object NeteaseCrypto {
+    private const val AES_KEY = "0CoJUm6Qyw8W8jud"
+    private const val AES_IV = "0102030405060708"
+    private const val SECOND_KEY = "mos9527ItoooItop"
+    private const val ENC_SEC_KEY =
+        "01a1c399271006da676da55763419f10f0e589515c49530b33418eec82202fc42dae0cd3aa4a2b7bdc3dafa7c6a918e405f3cdbc5d0349ef86913fc2dbe8764ed782e202e7828b547e85f6ae28b8b120bcf5fd3777a55731521612dcaff9813246a42876303b0f2307c9f264671ddc87159ff162e689fdfae5acb3af10250754"
+
+    private fun aesCbcBase64(plain: String, key: String): String {
+        val cipher = Cipher.getInstance("AES/CBC/PKCS5Padding")
+        cipher.init(
+            Cipher.ENCRYPT_MODE,
+            SecretKeySpec(key.toByteArray(Charsets.UTF_8), "AES"),
+            IvParameterSpec(AES_IV.toByteArray(Charsets.UTF_8)),
+        )
+        return Base64.encodeToString(cipher.doFinal(plain.toByteArray(Charsets.UTF_8)), Base64.NO_WRAP)
+    }
+
+    fun weapi(json: String): Map<String, String> = mapOf(
+        "params" to aesCbcBase64(aesCbcBase64(json, AES_KEY), SECOND_KEY),
+        "encSecKey" to ENC_SEC_KEY,
+    )
+}
+
+/** 带 Cookie 的网易云 HTTP 客户端（手动管理 Cookie，便于加密持久化）。所有方法都是阻塞的，在 IO 线程调用。 */
+class NeteaseClient(http: OkHttpClient) {
+    // 每次都用新连接：实测复用连接几乎总是被服务器断开（Windows 版同样的结论）
+    private val http = http.newBuilder().retryOnConnectionFailure(true).build()
+    private val cookies = LinkedHashMap<String, String>()
+
+    init {
+        resetCookies()
+    }
+
+    val csrfToken: String get() = synchronized(cookies) { cookies["__csrf"].orEmpty() }
+    val hasMusicU: Boolean get() = synchronized(cookies) { cookies.containsKey("MUSIC_U") }
+
+    /** 清空并恢复为未登录的 PC 客户端标识（避免风控）。 */
+    fun resetCookies() = synchronized(cookies) {
+        cookies.clear()
+        cookies["os"] = "pc"
+        cookies["appver"] = "3.0.18.203152"
+        cookies["channel"] = "netease"
+    }
+
+    fun setCookies(map: Map<String, String>) = synchronized(cookies) { cookies.putAll(map) }
+
+    fun getCookies(): Map<String, String> = synchronized(cookies) { LinkedHashMap(cookies) }
+
+    private fun cookieHeader(): String = synchronized(cookies) {
+        cookies.entries.joinToString("; ") { "${it.key}=${it.value}" }
+    }
+
+    private fun absorbSetCookie(rsp: Response) {
+        val values = rsp.headers("Set-Cookie")
+        if (values.isEmpty()) return
+        synchronized(cookies) {
+            for (line in values) {
+                val first = line.substringBefore(';')
+                val eq = first.indexOf('=')
+                if (eq <= 0) continue
+                val name = first.substring(0, eq).trim()
+                val v = first.substring(eq + 1).trim()
+                if (v.isEmpty() || v == "deleted") cookies.remove(name) else cookies[name] = v
+            }
+        }
+    }
+
+    /** 调用 weapi 接口；网络错误抛 IOException，返回体不是 JSON 时返回 null。 */
+    @Throws(IOException::class)
+    fun weapi(path: String, payload: JSONObject = JSONObject()): JSONObject? {
+        val csrf = csrfToken
+        payload.put("csrf_token", csrf)
+        val form = FormBody.Builder().apply {
+            NeteaseCrypto.weapi(payload.toString()).forEach { (k, v) -> add(k, v) }
+        }.build()
+        val req = Request.Builder()
+            .url("$HOST$path?csrf_token=${URLEncoder.encode(csrf, "UTF-8")}")
+            .post(form)
+            .header("User-Agent", USER_AGENT)
+            .header("Referer", HOST)
+            .header("Cookie", cookieHeader())
+            .header("Connection", "close")
+            .build()
+        http.newCall(req).execute().use { rsp ->
+            absorbSetCookie(rsp)
+            val text = rsp.body.string()
+            return runCatching { JSONObject(text) }.getOrNull()
+        }
+    }
+
+    companion object {
+        const val HOST = "https://music.163.com"
+        const val USER_AGENT =
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
+
+        private val ignored = setOf("path", "domain", "expires", "max-age", "secure", "httponly", "samesite")
+        private val cookieRx = Regex("""([A-Za-z0-9_\-.]+)=([^;,\s][^;\r\n]*?)(?:;|,|$)""")
+
+        /** 解析 Cookie 字符串（支持粘贴整段 Cookie 或 Set-Cookie，忽略 Path / Expires 等属性）。 */
+        fun parseCookieString(raw: String): Map<String, String> {
+            val out = LinkedHashMap<String, String>()
+            for (m in cookieRx.findAll(raw)) {
+                val k = m.groupValues[1].trim()
+                val v = m.groupValues[2].trim()
+                if (k.isNotEmpty() && k.lowercase() !in ignored) out[k] = v
+            }
+            return out
+        }
+    }
+}

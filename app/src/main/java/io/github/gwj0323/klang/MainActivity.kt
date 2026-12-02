@@ -13,12 +13,15 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.core.content.ContextCompat
+import androidx.media3.common.util.UnstableApi
 import io.github.gwj0323.klang.ui.KlangApp
 import io.github.gwj0323.klang.ui.theme.KlangTheme
 
+@androidx.annotation.OptIn(UnstableApi::class)
 class MainActivity : ComponentActivity() {
 
     private val vm: MainViewModel by viewModels()
+    private val cloud: CloudViewModel by viewModels()
 
     private val audioPermission =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) Manifest.permission.READ_MEDIA_AUDIO
@@ -41,6 +44,7 @@ class MainActivity : ComponentActivity() {
             KlangTheme {
                 KlangApp(
                     vm = vm,
+                    cloud = cloud,
                     onRequestPermission = ::askForPermissions,
                     onOpenSettings = ::openAppSettings,
                 )

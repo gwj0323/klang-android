@@ -4,6 +4,8 @@ import android.content.ContentUris
 import android.content.Context
 import android.icu.text.Collator
 import android.provider.MediaStore
+import io.github.gwj0323.klang.model.Song
+import io.github.gwj0323.klang.model.SongSource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.Locale
@@ -14,7 +16,7 @@ import java.util.Locale
  */
 class LocalLibrary(private val context: Context) {
 
-    suspend fun queryTracks(): List<Track> = withContext(Dispatchers.IO) {
+    suspend fun queryTracks(): List<Song> = withContext(Dispatchers.IO) {
         val collection = MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)
         val projection = arrayOf(
             MediaStore.Audio.Media._ID,
@@ -30,7 +32,7 @@ class LocalLibrary(private val context: Context) {
         val selection = "${MediaStore.Audio.Media.IS_MUSIC} != 0 AND ${MediaStore.Audio.Media.DURATION} >= ?"
         val args = arrayOf(MIN_DURATION_MS.toString())
 
-        val tracks = ArrayList<Track>()
+        val tracks = ArrayList<Song>()
         context.contentResolver.query(collection, projection, selection, args, null)?.use { c ->
             val idCol = c.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
             val titleCol = c.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE)
@@ -45,9 +47,10 @@ class LocalLibrary(private val context: Context) {
                 val id = c.getLong(idCol)
                 val title = clean(c.getString(titleCol))
                     .ifEmpty { c.getString(nameCol)?.substringBeforeLast('.').orEmpty() }
-                tracks += Track(
-                    id = id,
-                    uri = ContentUris.withAppendedId(collection, id),
+                tracks += Song(
+                    source = SongSource.LOCAL,
+                    id = id.toString(),
+                    localUri = ContentUris.withAppendedId(collection, id),
                     title = title,
                     artist = clean(c.getString(artistCol)),
                     album = clean(c.getString(albumCol)),

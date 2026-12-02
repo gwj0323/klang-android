@@ -1,0 +1,74 @@
+package io.github.gwj0323.klang
+
+import android.app.Application
+import android.content.Context
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.database.StandaloneDatabaseProvider
+import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
+import androidx.media3.datasource.cache.SimpleCache
+import coil3.ImageLoader
+import coil3.PlatformContext
+import coil3.SingletonImageLoader
+import coil3.network.okhttp.OkHttpNetworkFetcherFactory
+import io.github.gwj0323.klang.cloud.netease.NeteaseApi
+import io.github.gwj0323.klang.cloud.qq.QQMusicApi
+import io.github.gwj0323.klang.core.SecureStore
+import io.github.gwj0323.klang.core.Settings
+import io.github.gwj0323.klang.data.LocalLibrary
+import io.github.gwj0323.klang.lyrics.LyricsRepository
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import okhttp3.OkHttpClient
+import java.io.File
+import java.util.concurrent.TimeUnit
+
+/** 全局依赖（界面和播放服务在同一进程，共用一份）。 */
+@androidx.annotation.OptIn(UnstableApi::class)
+class AppGraph(context: Context) {
+    val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    val http: OkHttpClient = OkHttpClient.Builder()
+        .connectTimeout(10, TimeUnit.SECONDS)
+        .readTimeout(20, TimeUnit.SECONDS)
+        .build()
+
+    val settings = Settings(context)
+    val secure = SecureStore(context)
+    val netease = NeteaseApi(http, secure, settings)
+    val qq = QQMusicApi(http, secure, settings)
+    val localLibrary = LocalLibrary(context)
+    val lyrics = LyricsRepository(context, this)
+
+    /** 云端音频缓存（边下边播 + 按最近使用淘汰），对应 Windows 版的 netease_cache / qqmusic_cache。 */
+    val audioCache: SimpleCache by lazy {
+        SimpleCache(
+            File(context.cacheDir, "audio"),
+            LeastRecentlyUsedCacheEvictor(settings.cacheLimitMb.value.coerceAtLeast(256) * 1024L * 1024L),
+            StandaloneDatabaseProvider(context),
+        )
+    }
+}
+
+@androidx.annotation.OptIn(UnstableApi::class)
+class KlangApp : Application(), SingletonImageLoader.Factory {
+    lateinit var graph: AppGraph
+        private set
+
+    override fun onCreate() {
+        super.onCreate()
+        graph = AppGraph(this)
+        // 启动后静默校验两个账号（网络失败保留登录态）
+        graph.appScope.launch { runCatching { graph.netease.verifyLogin() } }
+        graph.appScope.launch { runCatching { graph.qq.verifyLogin() } }
+    }
+
+    override fun newImageLoader(context: PlatformContext): ImageLoader =
+        ImageLoader.Builder(context)
+            .components { add(OkHttpNetworkFetcherFactory(callFactory = { graph.http })) }
+            .build()
+}
+
+val Context.graph: AppGraph
+    @androidx.annotation.OptIn(UnstableApi::class) get() = (applicationContext as KlangApp).graph

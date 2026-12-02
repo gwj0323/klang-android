@@ -1,0 +1,65 @@
+package io.github.gwj0323.klang.playback
+
+import android.net.Uri
+import android.os.SystemClock
+import androidx.core.net.toUri
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DataSpec
+import androidx.media3.datasource.ResolvingDataSource
+import io.github.gwj0323.klang.AppGraph
+import io.github.gwj0323.klang.cloud.netease.NeteaseClient
+import io.github.gwj0323.klang.cloud.qq.QQMusicClient
+import io.github.gwj0323.klang.model.SongSource
+import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
+
+/**
+ * 把 klang://来源/ID 解析成真实的音频地址（在播放器的加载线程上同步执行）。
+ * 地址会过期，解析结果只缓存 10 分钟；已经完整缓存的歌曲根本不会走到这里（缓存层先命中）。
+ */
+@androidx.annotation.OptIn(UnstableApi::class)
+class StreamResolver(private val graph: AppGraph) : ResolvingDataSource.Resolver {
+
+    private data class Resolved(val url: String, val headers: Map<String, String>, val atMs: Long)
+
+    private val recent = ConcurrentHashMap<String, Resolved>()
+
+    override fun resolveDataSpec(dataSpec: DataSpec): DataSpec {
+        val uri = dataSpec.uri
+        if (uri.scheme != SCHEME) return dataSpec
+        val r = resolve(uri)
+        return dataSpec.buildUpon()
+            .setUri(r.url.toUri())
+            .setHttpRequestHeaders(dataSpec.httpRequestHeaders + r.headers)
+            .build()
+    }
+
+    private fun resolve(uri: Uri): Resolved {
+        val source = SongSource.of(uri.host) ?: throw IOException("未知来源：$uri")
+        val id = uri.lastPathSegment ?: throw IOException("缺少歌曲 ID：$uri")
+        val key = "${source.key}:$id"
+        recent[key]?.takeIf { SystemClock.elapsedRealtime() - it.atMs < TTL_MS }?.let { return it }
+
+        val resolved = when (source) {
+            SongSource.NETEASE -> {
+                val info = graph.netease.streamInfoBlocking(id, graph.settings.neteaseQuality.value)
+                    ?: throw IOException("网易云没有返回这首歌的播放地址（可能需要登录或会员）")
+                Resolved(info.url, mapOf("Referer" to "https://music.163.com/", "User-Agent" to NeteaseClient.USER_AGENT), SystemClock.elapsedRealtime())
+            }
+            SongSource.QQ -> {
+                val mediaMid = uri.getQueryParameter("mm")
+                val (url, _) = graph.qq.streamUrlBlocking(id, graph.settings.qqQuality.value, mediaMid)
+                    ?: throw IOException("QQ 音乐没有返回这首歌的播放地址（可能需要登录或会员）")
+                Resolved(url, mapOf("Referer" to "https://y.qq.com/", "User-Agent" to QQMusicClient.STREAM_UA), SystemClock.elapsedRealtime())
+            }
+            SongSource.LOCAL -> throw IOException("本地歌曲不需要解析")
+        }
+        recent[key] = resolved
+        return resolved
+    }
+
+    companion object {
+        const val SCHEME = "klang"
+        private const val TTL_MS = 10 * 60_000L
+    }
+}

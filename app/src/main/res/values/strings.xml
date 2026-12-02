@@ -35,6 +35,9 @@
     <string name="show_lyrics">Lyrics</string>
     <string name="show_cover">Cover</string>
 
+    <string name="play_next">Play next</string>
+    <string name="add_to_queue">Add to queue</string>
+
     <string name="lyrics_loading">Looking for lyrics…</string>
     <string name="lyrics_not_found">No lyrics</string>
     <string name="lyrics_offline">No lyrics (online lookup is off)</string>
