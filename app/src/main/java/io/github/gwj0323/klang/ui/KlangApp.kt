@@ -1,5 +1,6 @@
 package io.github.gwj0323.klang.ui
 
+import androidx.compose.animation.togetherWith
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -79,6 +80,9 @@ private val tabItems = listOf(
     TabItem("我的", Icons.Default.Person),
 )
 
+/** 当前显示的页面（用于切换动画判断前进 / 后退）。 */
+private data class Dest(val depth: Int, val screen: Screen?, val tab: Tab)
+
 private sealed interface Screen {
     data class Playlist(val playlist: CloudPlaylist) : Screen
     data class Login(val source: SongSource) : Screen
@@ -157,7 +161,27 @@ fun KlangApp(
         Box(Modifier.fillMaxSize().background(background)) {
             // 内容层：悬浮的玻璃控件从这一层取像
             Box(Modifier.fillMaxSize().layerBackdrop(backdrop).background(background)) {
-                val top = stack.lastOrNull()
+                // 页面切换动画：进入二级页从右侧滑入，返回反向滑出；切换标签淡入淡出
+                val dest = Dest(stack.size, stack.lastOrNull(), tab)
+                androidx.compose.animation.AnimatedContent(
+                    targetState = dest,
+                    transitionSpec = {
+                        val spec = androidx.compose.animation.core.tween<androidx.compose.ui.unit.IntOffset>(320, easing = androidx.compose.animation.core.FastOutSlowInEasing)
+                        when {
+                            targetState.depth > initialState.depth ->
+                                (androidx.compose.animation.slideInHorizontally(spec) { it } + fadeIn()) togetherWith
+                                    (androidx.compose.animation.slideOutHorizontally(spec) { -it / 4 } + fadeOut())
+                            targetState.depth < initialState.depth ->
+                                (androidx.compose.animation.slideInHorizontally(spec) { -it / 4 } + fadeIn()) togetherWith
+                                    (androidx.compose.animation.slideOutHorizontally(spec) { it } + fadeOut())
+                            else -> fadeIn(androidx.compose.animation.core.tween(220, delayMillis = 60)) togetherWith fadeOut(androidx.compose.animation.core.tween(160))
+                        }
+                    },
+                    contentKey = { "${it.depth}:${it.screen ?: it.tab}" },
+                    label = "nav",
+                ) { d ->
+                val top = d.screen
+                val shownTab = d.tab
                 if (top != null) {
                     SubScreen(
                         title = when (top) {
@@ -206,7 +230,7 @@ fun KlangApp(
                     }
                 } else {
                     TabScreen(
-                        tab = tab,
+                        tab = shownTab,
                         librarySearch = librarySearch,
                         query = query,
                         onQuery = vm::setQuery,
@@ -219,7 +243,7 @@ fun KlangApp(
                         snackbar = snackbar,
                         bottomSpace = dockSpace,
                     ) { padding ->
-                        when (tab) {
+                        when (shownTab) {
                             Tab.Home -> HomeContent(
                                 home = home,
                                 neteaseLoggedIn = neAcc != null,
@@ -266,13 +290,15 @@ fun KlangApp(
                         }
                     }
                 }
+                }
             }
 
-            // 悬浮的玻璃底栏：迷你播放器 + 标签栏 + 搜索按钮
+            // 悬浮的玻璃底栏：迷你播放器 + 标签栏 + 搜索按钮。
+            // 从播放页返回时等播放页滑走后再淡入，避免底部闪一下
             AnimatedVisibility(
                 visible = !nowPlayingOpen,
-                enter = fadeIn() + slideInVertically { it / 2 },
-                exit = fadeOut() + slideOutVertically { it / 2 },
+                enter = fadeIn(androidx.compose.animation.core.tween(220, delayMillis = 220)),
+                exit = fadeOut(androidx.compose.animation.core.tween(120)),
                 modifier = Modifier.align(Alignment.BottomCenter),
             ) {
                 Column(
@@ -319,10 +345,21 @@ fun KlangApp(
 
             AnimatedVisibility(
                 visible = nowPlayingOpen && player.song != null,
-                enter = slideInVertically { it },
-                exit = slideOutVertically { it },
+                enter = slideInVertically(androidx.compose.animation.core.tween(340, easing = androidx.compose.animation.core.FastOutSlowInEasing)) { it },
+                exit = slideOutVertically(androidx.compose.animation.core.tween(280, easing = androidx.compose.animation.core.FastOutSlowInEasing)) { it },
             ) {
-                NowPlayingScreen(vm, onCollapse = { nowPlayingOpen = false })
+                NowPlayingScreen(
+                    vm = vm,
+                    onCollapse = { nowPlayingOpen = false },
+                    onAddToPlaylist = { pickFor = listOf(it) },
+                    onSearch = { q ->
+                        cloud.setSearchQuery(q)
+                        cloud.search()
+                        stack.clear()
+                        tab = Tab.Search
+                    },
+                    onOpenEffects = { stack.add(Screen.Effects) },
+                )
             }
         }
     }

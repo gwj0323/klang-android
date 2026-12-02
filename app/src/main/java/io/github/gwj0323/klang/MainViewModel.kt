@@ -472,6 +472,36 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // ---- 音质 ----
+
+    fun qualitiesFor(source: SongSource): List<io.github.gwj0323.klang.cloud.Quality> = when (source) {
+        SongSource.NETEASE -> g.netease.qualities
+        SongSource.QQ -> g.qq.qualities
+        SongSource.LOCAL -> emptyList()
+    }
+
+    /** 换音质：存设置、丢掉已解析的地址；当前正在播这个来源的歌，就从原位置按新音质重新加载。 */
+    fun setQuality(source: SongSource, key: String) {
+        when (source) {
+            SongSource.NETEASE -> settings.neteaseQuality.value = key
+            SongSource.QQ -> settings.qqQuality.value = key
+            SongSource.LOCAL -> return
+        }
+        g.streamResolver.invalidate()
+        val c = controller ?: return
+        val cur = c.currentMediaItem?.let(Song::fromMediaItem) ?: return
+        if (cur.source != source) return
+        val items = (0 until c.mediaItemCount).map { c.getMediaItemAt(it) }
+        val index = c.currentMediaItemIndex
+        val pos = c.currentPosition
+        val wasPlaying = c.playWhenReady
+        // 重新设置队列：播放服务会按新音质生成缓存键并重新取地址
+        c.setMediaItems(items, index, pos)
+        c.prepare()
+        c.playWhenReady = wasPlaying
+        _messages.tryEmit("已切换音质：" + (qualitiesFor(source).firstOrNull { it.key == key }?.label ?: key))
+    }
+
     // ---- 缓存 ----
 
     fun clearCloudCache() {

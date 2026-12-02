@@ -1,5 +1,6 @@
 package io.github.gwj0323.klang.ui
 
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -86,7 +87,40 @@ fun Modifier.liquidGlass(shape: Shape, strong: Boolean = true): Modifier {
             lens(refractionHeight = 18.dp.toPx(), refractionAmount = (if (strong) 36 else 24).dp.toPx(), chromaticAberration = true)
         },
         onDrawSurface = { drawRect(tint) },
+        // 不画外阴影：底栏淡入淡出时，阴影会先于玻璃出现，在屏幕底部闪一下
+        shadow = null,
     )
+}
+
+/** iOS 式点击反馈：按下缩小、松手回弹，没有水波纹（播放 / 暂停这类按钮用水波纹会出现方形阴影）。 */
+@Composable
+fun Modifier.bouncyClick(enabled: Boolean = true, pressedScale: Float = 0.86f, onClick: () -> Unit): Modifier {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val s by animateFloatAsState(if (pressed) pressedScale else 1f, spring(dampingRatio = 0.5f, stiffness = 700f), label = "bouncy")
+    return this
+        .graphicsLayer { scaleX = s; scaleY = s }
+        .clickable(interactionSource = interaction, indication = null, enabled = enabled, onClick = onClick)
+}
+
+/** 播放 / 暂停图标：切换时缩放 + 淡入淡出，而不是生硬地换图。 */
+@Composable
+fun PlayPauseIcon(isPlaying: Boolean, tint: Color, size: androidx.compose.ui.unit.Dp) {
+    androidx.compose.animation.AnimatedContent(
+        targetState = isPlaying,
+        transitionSpec = {
+            (androidx.compose.animation.scaleIn(initialScale = 0.6f) + androidx.compose.animation.fadeIn()) togetherWith
+                (androidx.compose.animation.scaleOut(targetScale = 0.6f) + androidx.compose.animation.fadeOut())
+        },
+        label = "play-pause",
+    ) { playing ->
+        Icon(
+            if (playing) Icons.Default.Pause else Icons.Default.PlayArrow,
+            if (playing) "暂停" else "播放",
+            tint = tint,
+            modifier = Modifier.size(size),
+        )
+    }
 }
 
 @Composable
@@ -231,7 +265,7 @@ fun GlassMiniPlayer(
                     if (abs(amount.x) > abs(amount.y)) scope.launch { dragX.snapTo(dragX.value + amount.x) }
                 }
             }
-            .clickable(onClick = onOpen),
+            .bouncyClick(pressedScale = 0.97f, onClick = onOpen),
     ) {
         Row(
             Modifier
@@ -252,14 +286,14 @@ fun GlassMiniPlayer(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Box(Modifier.size(44.dp).clip(CircleShape).clickable(onClick = onTogglePlay), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(44.dp).bouncyClick(onClick = onTogglePlay), contentAlignment = Alignment.Center) {
                 if (state.isBuffering && !state.isPlaying) {
                     CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
                 } else {
-                    Icon(if (state.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, if (state.isPlaying) "暂停" else "播放", modifier = Modifier.size(28.dp))
+                    PlayPauseIcon(state.isPlaying, MaterialTheme.colorScheme.onSurface, 28.dp)
                 }
             }
-            Box(Modifier.size(44.dp).clip(CircleShape).clickable(enabled = state.hasNext, onClick = onNext), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(44.dp).bouncyClick(enabled = state.hasNext, onClick = onNext), contentAlignment = Alignment.Center) {
                 Icon(Icons.Default.SkipNext, "下一首", modifier = Modifier.size(26.dp), tint = MaterialTheme.colorScheme.onSurface.copy(alpha = if (state.hasNext) 1f else 0.4f))
             }
         }

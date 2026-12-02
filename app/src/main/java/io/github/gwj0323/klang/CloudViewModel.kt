@@ -74,18 +74,42 @@ class CloudViewModel(app: Application) : AndroidViewModel(app) {
         loadQqHome()
     }
 
+    private val cache = g.listCache
+    private fun today() = java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.ROOT).format(java.util.Date())
+
+    /**
+     * 先显示缓存，再联网刷新（对应 Windows 版：打开过的列表瞬间出来，后台拿到新的再换上）。
+     * 联网失败而有缓存时保留缓存，不把已经显示的内容换成错误提示。
+     */
+    private fun <T> refreshInto(
+        cached: suspend () -> T?,
+        fetch: suspend () -> T,
+        save: suspend (T) -> Unit,
+        set: (Load<T>) -> Unit,
+    ) {
+        viewModelScope.launch {
+            val c = cached()
+            set(if (c != null) Load.Done(c) else Load.Loading)
+            val r = load(fetch)
+            when {
+                r is Load.Done -> {
+                    if (r.value != c) set(r)
+                    save(r.value)
+                }
+                c == null -> set(r)
+            }
+        }
+    }
+
     private fun loadNeteaseHome() {
         if (!netease.isLoggedIn) {
             _home.update { it.copy(neteaseDaily = Load.Idle, neteasePlaylists = Load.Idle) }
             return
         }
-        _home.update { it.copy(neteaseDaily = Load.Loading, neteasePlaylists = Load.Loading) }
-        viewModelScope.launch {
-            val r = load { netease.dailyRecommend() }
-            _home.update { it.copy(neteaseDaily = r) }
-        }
-        viewModelScope.launch {
-            val r = load { netease.userPlaylists() }
+        // 每日推荐按日期存，过了零点就是新的一份
+        val dailyKey = "netease_daily_${today()}"
+        refreshInto({ cache.songs(dailyKey) }, { netease.dailyRecommend() }, { cache.saveSongs(dailyKey, it) }) { r -> _home.update { it.copy(neteaseDaily = r) } }
+        refreshInto({ cache.playlists("netease_playlists") }, { netease.userPlaylists() }, { cache.savePlaylists("netease_playlists", it) }) { r ->
             _home.update { it.copy(neteasePlaylists = r) }
         }
     }
@@ -95,13 +119,9 @@ class CloudViewModel(app: Application) : AndroidViewModel(app) {
             _home.update { it.copy(qqRadar = Load.Idle, qqPlaylists = Load.Idle) }
             return
         }
-        _home.update { it.copy(qqRadar = Load.Loading, qqPlaylists = Load.Loading) }
-        viewModelScope.launch {
-            val r = load { qq.radarRecommend() }
-            _home.update { it.copy(qqRadar = r) }
-        }
-        viewModelScope.launch {
-            val r = load { qq.userPlaylists() }
+        val radarKey = "qq_radar_${today()}"
+        refreshInto({ cache.songs(radarKey) }, { qq.radarRecommend() }, { cache.saveSongs(radarKey, it) }) { r -> _home.update { it.copy(qqRadar = r) } }
+        refreshInto({ cache.playlists("qq_playlists") }, { qq.userPlaylists() }, { cache.savePlaylists("qq_playlists", it) }) { r ->
             _home.update { it.copy(qqPlaylists = r) }
         }
     }
@@ -111,18 +131,17 @@ class CloudViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---------------- 歌单详情 ----------------
 
-    private val playlistCache = HashMap<String, List<Song>>()
     private val _playlist = MutableStateFlow<Load<List<Song>>>(Load.Idle)
     val playlist: StateFlow<Load<List<Song>>> = _playlist.asStateFlow()
+    private var playlistJob: Job? = null
 
+    /** 歌单：先显示缓存（瞬间），后台拉最新的，歌曲或顺序变了才替换。 */
     fun openPlaylist(p: CloudPlaylist) {
-        val key = "${p.source.key}:${p.id}"
-        playlistCache[key]?.let {
-            _playlist.value = Load.Done(it)
-            return
-        }
-        _playlist.value = Load.Loading
-        viewModelScope.launch {
+        val key = "${p.source.key}_pl_${p.id}"
+        playlistJob?.cancel()
+        playlistJob = viewModelScope.launch {
+            val cached = cache.songs(key)
+            _playlist.value = if (cached != null) Load.Done(cached) else Load.Loading
             val r = load {
                 when (p.source) {
                     SongSource.NETEASE -> netease.playlistTracks(p.id)
@@ -130,8 +149,13 @@ class CloudViewModel(app: Application) : AndroidViewModel(app) {
                     SongSource.LOCAL -> emptyList()
                 }
             }
-            if (r is Load.Done) playlistCache[key] = r.value
-            _playlist.value = r
+            when {
+                r is Load.Done && r.value.isNotEmpty() -> {
+                    if (cached == null || !io.github.gwj0323.klang.data.ListCache.same(cached, r.value)) _playlist.value = r
+                    cache.saveSongs(key, r.value)
+                }
+                cached == null -> _playlist.value = r
+            }
         }
     }
 
@@ -219,6 +243,7 @@ class CloudViewModel(app: Application) : AndroidViewModel(app) {
             SongSource.QQ -> qq.logout()
             SongSource.LOCAL -> Unit
         }
+        viewModelScope.launch { cache.clear(source) }
     }
 
     private fun renderQr(content: String): Bitmap {

@@ -41,8 +41,12 @@ internal object NeteaseCrypto {
 
 /** 带 Cookie 的网易云 HTTP 客户端（手动管理 Cookie，便于加密持久化）。所有方法都是阻塞的，在 IO 线程调用。 */
 class NeteaseClient(http: OkHttpClient) {
-    // 每次都用新连接：实测复用连接几乎总是被服务器断开（Windows 版同样的结论）
-    private val http = http.newBuilder().retryOnConnectionFailure(true).build()
+    // 复用连接（省掉每次的 TLS 握手）。服务器会悄悄关掉闲置连接，所以闲置 3 秒就不再复用，
+    // 万一拿到已断开的连接，OkHttp 会自动重试一次。（Windows 版强制每次新连接是 .NET 连接池的问题，这里不需要）
+    private val http = http.newBuilder()
+        .retryOnConnectionFailure(true)
+        .connectionPool(okhttp3.ConnectionPool(5, 3, java.util.concurrent.TimeUnit.SECONDS))
+        .build()
     private val cookies = LinkedHashMap<String, String>()
 
     init {
@@ -97,7 +101,6 @@ class NeteaseClient(http: OkHttpClient) {
             .header("User-Agent", USER_AGENT)
             .header("Referer", HOST)
             .header("Cookie", cookieHeader())
-            .header("Connection", "close")
             .build()
         http.newCall(req).execute().use { rsp ->
             absorbSetCookie(rsp)

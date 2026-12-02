@@ -37,7 +37,8 @@ class StreamResolver(private val graph: AppGraph) : ResolvingDataSource.Resolver
     private fun resolve(uri: Uri): Resolved {
         val source = SongSource.of(uri.host) ?: throw IOException("未知来源：$uri")
         val id = uri.lastPathSegment ?: throw IOException("缺少歌曲 ID：$uri")
-        val key = "${source.key}:$id"
+        val quality = if (source == SongSource.QQ) graph.settings.qqQuality.value else graph.settings.neteaseQuality.value
+        val key = "${source.key}:$id@$quality"
         recent[key]?.takeIf { SystemClock.elapsedRealtime() - it.atMs < TTL_MS }?.let { return it }
 
         val resolved = when (source) {
@@ -57,6 +58,9 @@ class StreamResolver(private val graph: AppGraph) : ResolvingDataSource.Resolver
         recent[key] = resolved
         return resolved
     }
+
+    /** 换了音质：丢掉解析过的地址，下次按新音质重新取。 */
+    fun invalidate() = recent.clear()
 
     companion object {
         const val SCHEME = "klang"

@@ -70,7 +70,13 @@ import kotlinx.coroutines.launch
 @androidx.annotation.OptIn(UnstableApi::class)
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun NowPlayingScreen(vm: MainViewModel, onCollapse: () -> Unit) {
+fun NowPlayingScreen(
+    vm: MainViewModel,
+    onCollapse: () -> Unit,
+    onAddToPlaylist: (io.github.gwj0323.klang.model.Song) -> Unit,
+    onSearch: (String) -> Unit,
+    onOpenEffects: () -> Unit,
+) {
     val state by vm.player.collectAsStateWithLifecycle()
     val lyrics by vm.lyrics.collectAsStateWithLifecycle()
     val offset by vm.lyricOffset.collectAsStateWithLifecycle()
@@ -158,40 +164,7 @@ fun NowPlayingScreen(vm: MainViewModel, onCollapse: () -> Unit) {
                         }
                     }
                 }
-                Box {
-                    IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, "更多", tint = Color.White) }
-                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                        DropdownMenuItem(text = { Text(if (showTrans) "隐藏翻译" else "显示翻译") }, onClick = {
-                            vm.settings.showTranslation.value = !showTrans
-                            menu = false
-                        })
-                        DropdownMenuItem(text = { Text(if (showRoma) "隐藏罗马音" else "显示罗马音") }, onClick = {
-                            vm.settings.showRoma.value = !showRoma
-                            menu = false
-                        })
-                        DropdownMenuItem(text = { Text("歌词时间校准") }, onClick = {
-                            offsetDialog = true
-                            menu = false
-                        })
-                        DropdownMenuItem(text = { Text("重新查找歌词") }, onClick = {
-                            vm.reloadLyrics(clearCache = true)
-                            menu = false
-                        })
-                        DropdownMenuItem(text = { Text("播放速度（${"%.2f".format(state.speed)}×）") }, onClick = {
-                            speedDialog = true
-                            menu = false
-                        })
-                        DropdownMenuItem(text = { Text("睡眠定时") }, onClick = {
-                            sleepDialog = true
-                            menu = false
-                        })
-                        if (song?.isLocal == true) DropdownMenuItem(text = { Text("音质分析") }, onClick = {
-                            vm.analyzeCurrent()
-                            qualityDialog = true
-                            menu = false
-                        })
-                    }
-                }
+                IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, "更多", tint = Color.White) }
             }
 
             HorizontalPager(state = pager, modifier = Modifier.weight(1f).fillMaxWidth()) { page ->
@@ -286,24 +259,17 @@ fun NowPlayingScreen(vm: MainViewModel, onCollapse: () -> Unit) {
                 IconButton(onClick = vm::toggleShuffle) {
                     Icon(Icons.Default.Shuffle, "随机", tint = if (state.shuffle) palette.accent else Color.White.copy(alpha = 0.6f))
                 }
-                IconButton(onClick = vm::previous, modifier = Modifier.size(56.dp)) {
+                Box(Modifier.size(56.dp).bouncyClick(onClick = vm::previous), contentAlignment = Alignment.Center) {
                     Icon(Icons.Default.SkipPrevious, "上一首", tint = Color.White, modifier = Modifier.size(38.dp))
                 }
+                // 白色圆形播放键：按下缩小回弹，不用水波纹（水波纹是方形的，会在圆外露出阴影）
                 Box(
-                    Modifier.size(72.dp).clickable(onClick = vm::togglePlay),
+                    Modifier.size(72.dp).bouncyClick(onClick = vm::togglePlay).background(Color.White, androidx.compose.foundation.shape.CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Box(Modifier.size(72.dp).padding(2.dp)) {
-                        androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) { drawCircle(Color.White) }
-                    }
-                    Icon(
-                        if (state.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                        if (state.isPlaying) "暂停" else "播放",
-                        tint = Color.Black,
-                        modifier = Modifier.size(40.dp),
-                    )
+                    PlayPauseIcon(state.isPlaying, Color.Black, 40.dp)
                 }
-                IconButton(onClick = vm::next, enabled = state.hasNext, modifier = Modifier.size(56.dp)) {
+                Box(Modifier.size(56.dp).bouncyClick(enabled = state.hasNext, onClick = vm::next), contentAlignment = Alignment.Center) {
                     Icon(Icons.Default.SkipNext, "下一首", tint = Color.White.copy(alpha = if (state.hasNext) 1f else 0.4f), modifier = Modifier.size(38.dp))
                 }
                 IconButton(onClick = vm::cycleRepeat) {
@@ -326,6 +292,29 @@ fun NowPlayingScreen(vm: MainViewModel, onCollapse: () -> Unit) {
         }
     }
 
+    if (menu && song != null) {
+        PlayerMoreSheet(
+            vm = vm,
+            song = song,
+            onDismiss = { menu = false },
+            onAddToPlaylist = { onAddToPlaylist(song) },
+            onSearch = { q ->
+                onCollapse()
+                onSearch(q)
+            },
+            onSleep = { sleepDialog = true },
+            onSpeed = { speedDialog = true },
+            onOffset = { offsetDialog = true },
+            onAnalyze = {
+                vm.analyzeCurrent()
+                qualityDialog = true
+            },
+            onEffects = {
+                onCollapse()
+                onOpenEffects()
+            },
+        )
+    }
     if (queueSheet) QueueSheet(vm) { queueSheet = false }
     if (commentsSheet) CommentsSheet(vm) { commentsSheet = false }
     if (sleepDialog) SleepDialog(sleepAt, onPick = vm::setSleepTimer) { sleepDialog = false }

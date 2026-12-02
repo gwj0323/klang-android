@@ -25,6 +25,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
+import okio.Path.Companion.toPath
 import java.io.File
 import java.util.concurrent.TimeUnit
 
@@ -44,11 +45,15 @@ class AppGraph(context: Context) {
     val qq = QQMusicApi(http, secure, settings)
     val localLibrary = LocalLibrary(context)
     val playlists = PlaylistStore(context, appScope)
+    val listCache = io.github.gwj0323.klang.data.ListCache(context)
     val queueStore = QueueStore(context)
     val history = HistoryStore(context)
     val lrcFolder = LrcFolderIndex(context)
     val lyrics = LyricsRepository(context, this)
     val dsp = io.github.gwj0323.klang.dsp.DspController(context)
+
+    /** 云端歌曲的播放地址解析（结果短时缓存；换音质时清空）。 */
+    val streamResolver by lazy { io.github.gwj0323.klang.playback.StreamResolver(this) }
 
     /** 播放服务报告的错误（带根本原因），界面订阅后弹提示。 */
     val playbackErrors = kotlinx.coroutines.flow.MutableSharedFlow<String>(extraBufferCapacity = 8)
@@ -79,6 +84,14 @@ class KlangApp : Application(), SingletonImageLoader.Factory {
     override fun newImageLoader(context: PlatformContext): ImageLoader =
         ImageLoader.Builder(context)
             .components { add(OkHttpNetworkFetcherFactory(callFactory = { graph.http })) }
+            // 封面：内存 + 磁盘缓存（256 MB），看过的封面再出现时不用重新下载
+            .memoryCache { coil3.memory.MemoryCache.Builder().maxSizePercent(context, 0.2).build() }
+            .diskCache {
+                coil3.disk.DiskCache.Builder()
+                    .directory(File(cacheDir, "image_cache").absolutePath.toPath())
+                    .maxSizeBytes(256L * 1024 * 1024)
+                    .build()
+            }
             .build()
 }
 

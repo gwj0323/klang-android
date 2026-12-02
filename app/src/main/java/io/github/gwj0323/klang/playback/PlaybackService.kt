@@ -1,5 +1,6 @@
 package io.github.gwj0323.klang.playback
 
+import kotlinx.coroutines.launch
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
@@ -38,7 +39,7 @@ class PlaybackService : MediaSessionService() {
         val g = graph
 
         val http = OkHttpDataSource.Factory(g.http)
-        val resolving = ResolvingDataSource.Factory(http, StreamResolver(g))
+        val resolving = ResolvingDataSource.Factory(http, g.streamResolver)
         val cached = CacheDataSource.Factory()
             .setCache(g.audioCache)
             .setUpstreamDataSourceFactory(resolving)
@@ -65,6 +66,8 @@ class PlaybackService : MediaSessionService() {
             .setHandleAudioBecomingNoisy(true) // 拔耳机 / 蓝牙断开时暂停
             .setWakeMode(C.WAKE_MODE_NETWORK)
             .build()
+        // 提前准备下一首（切歌时几乎无缝）
+        player.preloadConfiguration = ExoPlayer.PreloadConfiguration(20_000_000L)
 
         val launchIntent = packageManager.getLaunchIntentForPackage(packageName)
             ?.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
@@ -80,6 +83,49 @@ class PlaybackService : MediaSessionService() {
         recorder = SessionRecorder(g, player).also { it.start() }
         player.addAnalyticsListener(SignalPathListener(this, g.dsp))
         player.addListener(ErrorSkipper(player))
+        prefetcher = NextPrefetcher(player, cached).also { player.addListener(it) }
+    }
+
+    private var prefetcher: NextPrefetcher? = null
+
+    /**
+     * 预缓冲：当前歌开始播放后，把下一首云端歌曲整首下载进缓存（对应 Windows 版 Prefetch），
+     * 切过去时直接从本地播放，网络抖动也不影响。下一首已在缓存里时什么都不做。
+     */
+    private inner class NextPrefetcher(
+        private val player: ExoPlayer,
+        private val cacheFactory: CacheDataSource.Factory,
+    ) : androidx.media3.common.Player.Listener {
+        private var job: kotlinx.coroutines.Job? = null
+        private var target: String? = null
+
+        override fun onEvents(p: androidx.media3.common.Player, events: androidx.media3.common.Player.Events) {
+            if (!events.containsAny(
+                    androidx.media3.common.Player.EVENT_MEDIA_ITEM_TRANSITION,
+                    androidx.media3.common.Player.EVENT_TIMELINE_CHANGED,
+                    androidx.media3.common.Player.EVENT_IS_PLAYING_CHANGED,
+                )
+            ) return
+            if (!player.isPlaying) return
+            val next = player.nextMediaItemIndex.takeIf { it != C.INDEX_UNSET } ?: return
+            val item = player.getMediaItemAt(next)
+            val cfg = item.localConfiguration ?: return
+            if (cfg.uri.scheme != StreamResolver.SCHEME) return
+            val key = cfg.customCacheKey ?: return
+            if (key == target) return
+            target = key
+            job?.cancel()
+            job = graph.appScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching {
+                    val spec = androidx.media3.datasource.DataSpec.Builder().setUri(cfg.uri).setKey(key).build()
+                    androidx.media3.datasource.cache.CacheWriter(cacheFactory.createDataSourceForDownloading(), spec, null, null).cache()
+                }
+            }
+        }
+
+        fun stop() {
+            job?.cancel()
+        }
     }
 
     /**
@@ -133,6 +179,7 @@ class PlaybackService : MediaSessionService() {
     override fun onDestroy() {
         recorder?.stop()
         recorder = null
+        prefetcher?.stop()
         session?.run {
             player.release()
             release()
