@@ -2,7 +2,9 @@ package io.github.gwj0323.klang.ui.theme
 
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
@@ -35,5 +37,9 @@ fun KlangTheme(content: @Composable () -> Unit) {
         dark -> DarkColors
         else -> LightColors
     }
-    MaterialTheme(colorScheme = scheme, content = content)
+    MaterialTheme(colorScheme = scheme) {
+        // 不在 Surface 里的文字和图标（玻璃迷你播放条、悬浮控件等）默认是黑色，暗色模式下会看不见；
+        // 这里统一给一个跟随深浅色的默认前景色
+        CompositionLocalProvider(LocalContentColor provides scheme.onBackground, content = content)
+    }
 }

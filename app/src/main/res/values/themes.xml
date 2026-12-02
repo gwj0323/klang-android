@@ -2,5 +2,7 @@
 <resources>
     <style name="Theme.Klang" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/window_background</item>
+        <!-- 应用自己处理深色模式，禁止 MIUI/ColorOS 等系统的“强制深色”再反色一次 -->
+        <item name="android:forceDarkAllowed">false</item>
     </style>
 </resources>
