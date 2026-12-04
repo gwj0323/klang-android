@@ -6,7 +6,15 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.FilterChip
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -121,49 +129,53 @@ fun PlayerMoreSheet(
             label = "more-page",
         ) { p ->
             if (p == 0) {
-                Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        SongArtwork(song, RoundedCornerShape(10.dp), Modifier.size(60.dp))
-                        Spacer(Modifier.width(14.dp))
+                // 半屏面板：歌曲信息一行 + 两排图标按钮 + 一排歌词开关。歌手 / 专辑在播放页上直接点名字进入，这里不再重复
+                Column(Modifier.fillMaxWidth().padding(bottom = 20.dp)) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+                        SongArtwork(song, RoundedCornerShape(8.dp), Modifier.size(44.dp))
+                        Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
-                            Text(song.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            Text(song.artist.ifEmpty { "未知歌手" }, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(song.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(song.artist.ifEmpty { "未知歌手" }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
-                    HorizontalDivider(Modifier.padding(horizontal = 20.dp, vertical = 10.dp))
+                    Spacer(Modifier.height(16.dp))
 
-                    // 云端歌曲直接进歌手 / 专辑页；本地歌曲退回搜索
-                    if (song.album.isNotBlank()) Item(Icons.Default.Album, "专辑：${song.album}") {
-                        run { if (!song.isLocal && song.cloudAlbumId != null) onAlbum(song) else onSearch(song.album) }
+                    val speedText = "%.2f".format(state.speed).trimEnd('0').trimEnd('.') + "×"
+                    val sleepText = if (sleepAt > 0) "${((sleepAt - android.os.SystemClock.elapsedRealtime()) / 60_000) + 1} 分钟" else "定时"
+                    val tiles = buildList<Tile> {
+                        add(Tile(Icons.AutoMirrored.Filled.PlaylistAdd, "收藏") { run(onAddToPlaylist) })
+                        if (!song.isLocal) {
+                            if (song.key in downloaded) add(Tile(Icons.Default.DownloadDone, "已下载", active = true) {})
+                            else add(Tile(Icons.Default.Download, "下载") { run { vm.download(listOf(song)) } })
+                            add(Tile(Icons.Default.Radio, "相似歌曲") { run { vm.startRadio(song) } })
+                        } else {
+                            add(Tile(Icons.Default.GraphicEq, "音质分析") { run(onAnalyze) })
+                        }
+                        add(Tile(Icons.Default.Share, "歌词卡片") { run(onShareLyric) })
+                        if (!song.isLocal) add(Tile(Icons.Default.Tune, qualityLabel) { page = 1 })
+                        add(Tile(Icons.Default.Timer, sleepText, active = sleepAt > 0) { run(onSleep) })
+                        add(Tile(Icons.Default.Speed, speedText, active = state.speed != 1f) { run(onSpeed) })
+                        add(Tile(Icons.Default.Equalizer, "音效") { run(onEffects) })
                     }
-                    if (song.artist.isNotBlank()) Item(Icons.Default.Person, "歌手：${song.artist}") {
-                        run { if (!song.isLocal) onArtist(song) else onSearch(song.artist.substringBefore(" / ")) }
+                    tiles.chunked(4).forEach { row ->
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+                            row.forEach { TileButton(it, Modifier.weight(1f)) }
+                            repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+                        }
+                        Spacer(Modifier.height(8.dp))
                     }
-                    Item(Icons.AutoMirrored.Filled.PlaylistAdd, "收藏到歌单") { run(onAddToPlaylist) }
-                    if (!song.isLocal) {
-                        Item(Icons.Default.Radio, "相似歌曲电台") { run { vm.startRadio(song) } }
-                        if (song.key in downloaded) Item(Icons.Default.DownloadDone, "已下载") {}
-                        else Item(Icons.Default.Download, "下载这首歌") { run { vm.download(listOf(song)) } }
-                        Item(Icons.Default.Tune, "音质：$qualityLabel", trailing = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null) }) { page = 1 }
+
+                    // 歌词相关：一排小开关
+                    Row(
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        FilterChip(selected = showTrans, onClick = { vm.settings.showTranslation.value = !showTrans }, label = { Text("翻译") }, leadingIcon = { Icon(Icons.Default.Translate, null, Modifier.size(16.dp)) })
+                        FilterChip(selected = showRoma, onClick = { vm.settings.showRoma.value = !showRoma }, label = { Text("罗马音") }, leadingIcon = { Icon(Icons.Default.Subtitles, null, Modifier.size(16.dp)) })
+                        AssistChip(onClick = { run(onOffset) }, label = { Text("校准") }, leadingIcon = { Icon(Icons.Default.Schedule, null, Modifier.size(16.dp)) })
+                        AssistChip(onClick = { run { vm.reloadLyrics(clearCache = true) } }, label = { Text("重找歌词") }, leadingIcon = { Icon(Icons.Default.Refresh, null, Modifier.size(16.dp)) })
                     }
-                    Item(Icons.Default.Share, "分享歌词卡片") { run(onShareLyric) }
-                    Item(
-                        Icons.Default.Timer,
-                        if (sleepAt > 0) "定时关闭（还剩约 ${((sleepAt - android.os.SystemClock.elapsedRealtime()) / 60_000) + 1} 分钟）" else "定时关闭",
-                    ) { run(onSleep) }
-                    Item(Icons.Default.Speed, "播放速度：${"%.2f".format(state.speed).trimEnd('0').trimEnd('.')}×") { run(onSpeed) }
-                    Item(Icons.Default.Equalizer, "音效与均衡器") { run(onEffects) }
-                    HorizontalDivider(Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
-                    Item(Icons.Default.Translate, "显示翻译", trailing = { Switch(checked = showTrans, onCheckedChange = null) }) {
-                        vm.settings.showTranslation.value = !showTrans
-                    }
-                    Item(Icons.Default.Subtitles, "显示罗马音", trailing = { Switch(checked = showRoma, onCheckedChange = null) }) {
-                        vm.settings.showRoma.value = !showRoma
-                    }
-                    Item(Icons.Default.Schedule, "歌词时间校准") { run(onOffset) }
-                    Item(Icons.Default.Refresh, "重新查找歌词") { run { vm.reloadLyrics(clearCache = true) } }
-                    if (song.isLocal) Item(Icons.Default.GraphicEq, "音质分析") { run(onAnalyze) }
-                    Spacer(Modifier.height(24.dp))
                 }
             } else {
                 Column(Modifier.fillMaxWidth()) {
@@ -171,12 +183,6 @@ fun PlayerMoreSheet(
                         IconButton(onClick = { page = 0 }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回") }
                         Text("音质", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                     }
-                    Text(
-                        "所选音质不可用时自动降一档",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
-                    )
                     qualities.asReversed().forEach { q ->
                         Item(
                             icon = null,
@@ -191,6 +197,29 @@ fun PlayerMoreSheet(
                 }
             }
         }
+    }
+}
+
+private class Tile(val icon: ImageVector, val label: String, val active: Boolean = false, val onClick: () -> Unit)
+
+/** 图标在上、文字在下的方形按钮；active 时图标底色用主题色。 */
+@Composable
+private fun TileButton(t: Tile, modifier: Modifier) {
+    Column(
+        modifier.clip(RoundedCornerShape(14.dp)).clickable(onClick = t.onClick).padding(vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            Modifier.size(48.dp).background(
+                if (t.active) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
+                CircleShape,
+            ),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(t.icon, null, tint = if (t.active) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface)
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(t.label, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

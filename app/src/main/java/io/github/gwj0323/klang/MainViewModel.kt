@@ -222,7 +222,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         // 没版权的歌直接跳过（点的就是它时给个提示）
         val tapped = songs.getOrNull(index)
         if (tapped != null && tapped.unavailable) {
-            _messages.tryEmit("这首歌暂无版权，无法播放")
+            _messages.tryEmit("暂无版权")
             return
         }
         val playable = songs.filterNot { it.unavailable }
@@ -251,7 +251,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** 以这首歌开一个电台：它本身 + 相似歌曲（网易云相似推荐 / 同歌手热门），播完自动续。 */
     fun startRadio(song: Song) {
         if (song.isLocal) {
-            _messages.tryEmit("本地歌曲暂不支持相似推荐")
+            _messages.tryEmit("本地歌曲没有相似推荐")
             return
         }
         viewModelScope.launch {
@@ -282,7 +282,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         val n = g.downloads.enqueue(cloud)
-        _messages.tryEmit(if (n > 0) "已加入下载队列（$n 首）" else "这些歌已下载或正在下载")
+        _messages.tryEmit(if (n > 0) "开始下载 $n 首" else "已在下载列表里")
     }
 
     fun deleteDownload(song: Song) = g.downloads.delete(song.key)
@@ -384,7 +384,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val songs = runCatching { g.netease.personalFm() }.getOrDefault(emptyList())
             if (songs.isEmpty()) {
-                _messages.tryEmit("私人 FM 加载失败，请先登录网易云")
+                _messages.tryEmit("请先登录网易云")
                 return@launch
             }
             play(songs, 0)
@@ -421,9 +421,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val ok = runCatching { g.netease.setLiked(song.id, !liked) }.getOrDefault(false)
             _messages.tryEmit(
                 when {
-                    !ok -> "操作失败，请确认已登录网易云"
+                    !ok -> "请先登录网易云"
                     liked -> "已取消喜欢"
-                    else -> "已添加到我喜欢的音乐"
+                    else -> "已喜欢"
                 }
             )
         }
@@ -585,7 +585,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             while (android.os.SystemClock.elapsedRealtime() < at) delay(1000)
             controller?.pause()
             _sleepAt.value = 0
-            _messages.tryEmit("睡眠定时已到，已暂停播放")
+            _messages.tryEmit("定时结束，已暂停")
         }
     }
 

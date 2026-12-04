@@ -327,7 +327,7 @@ class QQMusicApi(
             if (r.ok()) return r.obj("data").obj("body")
             delay(500L * (attempt + 1))
         }
-        throw java.io.IOException("QQ 音乐搜索繁忙，请稍后再试")
+        throw java.io.IOException("搜索太频繁，请稍后再试")
     }
 
     suspend fun searchArtists(keyword: String, limit: Int = 30): List<Artist> =

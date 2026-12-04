@@ -78,7 +78,7 @@ fun LyricShareDialog(song: Song, lines: List<LyricLine>, current: Int, palette: 
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     val chosen = selected.sorted().mapNotNull { lines.getOrNull(it)?.text }
-                    if (chosen.isEmpty()) Text("在下面勾选要分享的歌词", color = Color.White.copy(alpha = 0.7f))
+                    if (chosen.isEmpty()) Text("选择歌词", color = Color.White.copy(alpha = 0.7f))
                     chosen.forEach { Text(it, color = Color.White, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleMedium) }
                     Spacer(Modifier.height(6.dp))
                     Text("— ${song.title} · ${song.artist.ifEmpty { "未知歌手" }}", color = Color.White.copy(alpha = 0.75f), style = MaterialTheme.typography.bodySmall)
@@ -87,7 +87,7 @@ fun LyricShareDialog(song: Song, lines: List<LyricLine>, current: Int, palette: 
                 if (texts.isEmpty()) {
                     Text("这首歌没有歌词", style = MaterialTheme.typography.bodyMedium)
                 } else {
-                    Text("最多选 4 句（${selected.size}/4）", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("${selected.size}/4", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     LazyColumn(Modifier.fillMaxWidth().heightIn(max = 260.dp), state = listState) {
                         itemsIndexed(texts, key = { _, t -> t.index }) { _, t ->
                             val on = t.index in selected

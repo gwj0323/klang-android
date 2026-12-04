@@ -345,7 +345,7 @@ fun SettingsContent(
                 trailing = { Switch(checked = coverTheme, onCheckedChange = { settings.coverTheme.value = it }) },
             ) { settings.coverTheme.value = !coverTheme }
         }
-        item { GroupFooter("播放列表放完后，接着播放相似的歌") }
+        item { GroupFooter("播完后自动播放相似歌曲") }
 
         item { GroupHeader("歌词") }
         item {
@@ -368,7 +368,7 @@ fun SettingsContent(
                 trailing = if (lrcTree != null) ({ TextButton(onClick = { lrcFolder.setTree(null) }) { Text("移除", color = error) } }) else null,
             ) { pickTree.launch(null) }
         }
-        item { GroupFooter("开启后车载蓝牙也能显示歌词。本地 .lrc 按文件名匹配，优先于在线歌词") }
+        item { GroupFooter(".lrc 文件按文件名匹配") }
 
         item { GroupHeader("曲库") }
         item { GroupRow(0, 1, "重新扫描本地音乐", icon = Icons.Default.Refresh, iconColor = Color(0xFF12A594), onClick = onRescan) }

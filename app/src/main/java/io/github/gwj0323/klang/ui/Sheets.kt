@@ -48,8 +48,9 @@ fun QueueSheet(vm: MainViewModel, onDismiss: () -> Unit) {
     val state by vm.player.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
     LaunchedEffect(Unit) { if (state.queueIndex > 0) listState.scrollToItem((state.queueIndex - 2).coerceAtLeast(0)) }
+    val sheet = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("播放队列 · ${queue.size}", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
             TextButton(onClick = {
@@ -89,10 +90,12 @@ fun QueueSheet(vm: MainViewModel, onDismiss: () -> Unit) {
 @Composable
 fun CommentsSheet(vm: MainViewModel, onDismiss: () -> Unit) {
     val comments by vm.comments.collectAsStateWithLifecycle()
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    // 不要半展开状态：否则第一次返回只是收到一半，要按两次才关掉
+    val sheet = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet) {
         val c = comments
         Text(
-            if (c == null) "热门评论" else "热门评论 · 共 ${c.second} 条评论",
+            if (c == null) "热门评论" else "热门评论 · ${c.second}",
             style = MaterialTheme.typography.titleMedium,
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
         )

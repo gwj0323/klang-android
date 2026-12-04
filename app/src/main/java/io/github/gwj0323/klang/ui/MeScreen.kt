@@ -190,7 +190,7 @@ private fun ProfileHeader(ne: NeteaseAccount?, qq: QQAccount?, onLogin: (SongSou
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    if (ne == null && qq == null) "登录后同步歌单、每日推荐和私人 FM" else "已连接的音乐平台",
+                    if (ne == null && qq == null) "登录后同步歌单" else "已连接的音乐平台",
                     style = MaterialTheme.typography.bodyMedium,
                     color = scheme.onPrimaryContainer.copy(alpha = 0.75f),
                 )

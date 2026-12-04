@@ -194,7 +194,7 @@ fun NowPlayingScreen(
 
             HorizontalPager(state = pager, modifier = Modifier.weight(1f).fillMaxWidth()) { page ->
                 if (page == 0) {
-                    Column(Modifier.fillMaxSize().then(dragToDismiss).padding(horizontal = 18.dp), verticalArrangement = Arrangement.Center) {
+                    Column(Modifier.fillMaxSize().then(dragToDismiss).padding(start = 18.dp, end = 18.dp, top = 48.dp), verticalArrangement = Arrangement.Center) {
                         SongArtwork(
                             song,
                             coverShape(visiblePercent = 6f, hiddenPercent = 50f),
@@ -240,7 +240,7 @@ fun NowPlayingScreen(
                         positionMs = smoothPos + offset,
                         showTranslation = showTrans,
                         showRoma = showRoma,
-                        onlineHint = if (song?.isLocal == true && !onlineLyrics) "暂无歌词（联网获取已关闭）" else "暂无歌词",
+                        onlineHint = "暂无歌词",
                         onSeek = { vm.seekTo((it - offset).coerceAtLeast(0)) },
                         onAlign = vm::alignLyricLine,
                         modifier = Modifier.padding(horizontal = 28.dp),
@@ -425,7 +425,7 @@ private fun QualityAnalysisDialog(load: io.github.gwj0323.klang.Load<io.github.g
                         SpectrumChart(r.spectrumDb, r.nyquistHz, r.cutoffHz)
                         Spacer(Modifier.height(6.dp))
                         Text(
-                            "平均频谱（0 ~ ${"%.1f".format(r.nyquistHz / 1000)} kHz），结果仅供参考",
+                            "平均频谱 0 – ${"%.1f".format(r.nyquistHz / 1000)} kHz",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -434,7 +434,7 @@ private fun QualityAnalysisDialog(load: io.github.gwj0323.klang.Load<io.github.g
                 is io.github.gwj0323.klang.Load.Failed -> Text(load.message)
                 else -> Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
                     LoadingBox(Modifier.fillMaxWidth().height(120.dp))
-                    Text("正在解码并分析频谱…", style = MaterialTheme.typography.bodySmall)
+                    Text("分析中…", style = MaterialTheme.typography.bodySmall)
                 }
             }
         },
@@ -570,7 +570,7 @@ private fun OffsetDialog(offset: Long, onNudge: (Long) -> Unit, onReset: () -> U
                 }
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    "在歌词页长按正在唱的那句，可直接对齐",
+                    "也可在歌词页长按对应行对齐",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

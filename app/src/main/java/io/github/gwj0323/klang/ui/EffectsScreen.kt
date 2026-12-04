@@ -214,8 +214,7 @@ private fun SignalPathCard(sig: SignalInfo, s: DspSettings) {
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
             val clean = !s.enabled && abs(sig.speed - 1f) < 0.001f
             Text(
-                if (clean) "原样输出。系统混音器可能会重采样到设备采样率。"
-                else "关闭音效并恢复 1× 速度后为原样输出。",
+                if (clean) "原样输出" else "已处理",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

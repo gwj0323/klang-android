@@ -47,13 +47,13 @@ class StreamResolver(private val graph: AppGraph) : ResolvingDataSource.Resolver
         val resolved = when (source) {
             SongSource.NETEASE -> {
                 val info = graph.netease.streamInfoBlocking(id, graph.settings.neteaseQuality.value)
-                    ?: throw IOException("网易云没有返回这首歌的播放地址（可能需要登录或会员）")
+                    ?: throw IOException("无法播放，可能需要登录或会员")
                 Resolved(info.url, mapOf("Referer" to "https://music.163.com/", "User-Agent" to NeteaseClient.USER_AGENT), SystemClock.elapsedRealtime())
             }
             SongSource.QQ -> {
                 val mediaMid = uri.getQueryParameter("mm")
                 val (url, _) = graph.qq.streamUrlBlocking(id, graph.settings.qqQuality.value, mediaMid)
-                    ?: throw IOException("QQ 音乐没有返回这首歌的播放地址（可能需要登录或会员）")
+                    ?: throw IOException("无法播放，可能需要登录或会员")
                 Resolved(url, mapOf("Referer" to "https://y.qq.com/", "User-Agent" to QQMusicClient.STREAM_UA), SystemClock.elapsedRealtime())
             }
             SongSource.LOCAL -> throw IOException("本地歌曲不需要解析")

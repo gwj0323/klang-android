@@ -166,14 +166,19 @@ private fun SyncedLyrics(
 
 private val lyricStyle = TextStyle(fontSize = 26.sp, fontWeight = FontWeight.Bold, lineHeight = 34.sp)
 
-/** 一行歌词：当前行有逐字时间时，已唱部分逐字点亮（字内按时间平滑推进）。 */
+/**
+ * 一行歌词：有逐字时间时，已唱部分逐字点亮（字内按时间平滑推进）。
+ * 逐字行不论是否当前行都用同一种画法，只让“未唱部分”的亮度渐变：
+ * 以前当前行和其他行用两种组件，换句瞬间整行先变暗再点亮，看起来就是闪一下。
+ */
 @Composable
 private fun KaraokeText(line: LyricLine, positionMs: Long, isActive: Boolean) {
     val words = line.words
-    if (!isActive || words.isNullOrEmpty()) {
+    if (words.isNullOrEmpty()) {
         Text(line.text, style = lyricStyle, color = Color.White)
         return
     }
+    val unlitAlpha by animateFloatAsState(if (isActive) 0.38f else 1f, Motion.emphasized(420), label = "unlit")
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
     BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -194,7 +199,8 @@ private fun KaraokeText(line: LyricLine, positionMs: Long, isActive: Boolean) {
         }
         val h = with(density) { layout.size.height.toDp() }
         Canvas(Modifier.fillMaxWidth().size(width = maxWidth, height = h)) {
-            drawText(layout, color = Color.White.copy(alpha = 0.38f))
+            drawText(layout, color = Color.White.copy(alpha = unlitAlpha))
+            if (unlitAlpha >= 0.999f) return@Canvas // 非当前行：整行白色，不用再叠点亮部分
             // 找到正在唱的字：之前的字全亮，这个字按时间比例点亮一部分
             var doneChar = 0
             for ((i, w) in words.withIndex()) {
