@@ -136,8 +136,9 @@ fun NowPlayingScreen(
             onDragEnd = {
                 scope.launch {
                     if (dragY.value > dismissPx) {
+                        // 收起后整页会随退场动画移出并销毁，不要在动画中途把位移复位（会闪回一帧）
                         onCollapse()
-                        kotlinx.coroutines.delay(400)
+                        kotlinx.coroutines.delay(Motion.COVER_MS + 400L)
                         dragY.snapTo(0f)
                     } else dragY.animateTo(0f, androidx.compose.animation.core.spring(dampingRatio = 0.7f))
                 }
@@ -193,10 +194,10 @@ fun NowPlayingScreen(
 
             HorizontalPager(state = pager, modifier = Modifier.weight(1f).fillMaxWidth()) { page ->
                 if (page == 0) {
-                    Column(Modifier.fillMaxSize().then(dragToDismiss).padding(horizontal = 32.dp), verticalArrangement = Arrangement.Center) {
+                    Column(Modifier.fillMaxSize().then(dragToDismiss).padding(horizontal = 18.dp), verticalArrangement = Arrangement.Center) {
                         SongArtwork(
                             song,
-                            RoundedCornerShape(20.dp),
+                            coverShape(visiblePercent = 6f, hiddenPercent = 50f),
                             Modifier.fillMaxWidth().aspectRatio(1f).then(if (song != null) Modifier.sharedCover(song.key) else Modifier)
                                 .clickable { scope.launch { pager.animateScrollToPage(1) } },
                             large = true,
@@ -213,10 +214,10 @@ fun NowPlayingScreen(
                             targetState = idx,
                             transitionSpec = {
                                 val forward = targetState >= initialState
-                                (androidx.compose.animation.slideInVertically(tween(420, easing = androidx.compose.animation.core.FastOutSlowInEasing)) { if (forward) it / 2 else -it / 2 } +
-                                    androidx.compose.animation.fadeIn(tween(360, delayMillis = 60))) togetherWith
-                                    (androidx.compose.animation.slideOutVertically(tween(420, easing = androidx.compose.animation.core.FastOutSlowInEasing)) { if (forward) -it / 2 else it / 2 } +
-                                        androidx.compose.animation.fadeOut(tween(240)))
+                                (androidx.compose.animation.slideInVertically(Motion.emphasized(420)) { if (forward) it / 2 else -it / 2 } +
+                                    androidx.compose.animation.fadeIn(Motion.decelerate(360, delayMillis = 60))) togetherWith
+                                    (androidx.compose.animation.slideOutVertically(Motion.emphasized(420)) { if (forward) -it / 2 else it / 2 } +
+                                        androidx.compose.animation.fadeOut(Motion.accelerate(240)))
                             },
                             contentAlignment = Alignment.CenterStart,
                             label = "coverLyric",

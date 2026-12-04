@@ -319,7 +319,7 @@ fun GlassMiniPlayer(
                 .padding(start = 8.dp, end = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            SongArtwork(song, CircleShape, Modifier.sharedCover(song.key).size(44.dp))
+            SongArtwork(song, coverShape(visiblePercent = 50f, hiddenPercent = 6f), Modifier.sharedCover(song.key).size(44.dp))
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(song.title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)

@@ -220,7 +220,7 @@ fun KlangApp(
                     transitionSpec = {
                         // iOS 式：新页面不透明地从右侧盖上来，旧页面向左略移；返回时当前页向右滑走，露出下面的上一页。
                         // 不做淡入淡出，避免两页半透明叠在一起（看起来像内容重复、画面抽动）。
-                        val spec = androidx.compose.animation.core.tween<androidx.compose.ui.unit.IntOffset>(340, easing = androidx.compose.animation.core.FastOutSlowInEasing)
+                        val spec = Motion.emphasized<androidx.compose.ui.unit.IntOffset>(380)
                         when {
                             targetState.depth > initialState.depth ->
                                 androidx.compose.animation.slideInHorizontally(spec) { it } togetherWith
@@ -230,8 +230,8 @@ fun KlangApp(
                                     androidx.compose.animation.slideOutHorizontally(spec) { it })
                                     .apply { targetContentZIndex = -1f }
                             // 切换标签：旧页先淡出，新页再淡入，两页不同时出现
-                            else -> fadeIn(androidx.compose.animation.core.tween(140, delayMillis = 70)) togetherWith
-                                fadeOut(androidx.compose.animation.core.tween(70))
+                            else -> fadeIn(Motion.decelerate(180, delayMillis = 70)) togetherWith
+                                fadeOut(Motion.accelerate(70))
                         }
                     },
                     contentKey = { navKey(it) },
@@ -423,8 +423,8 @@ fun KlangApp(
             // 从播放页返回时等播放页滑走后再淡入，避免底部闪一下
             AnimatedVisibility(
                 visible = !nowPlayingOpen,
-                enter = fadeIn(androidx.compose.animation.core.tween(220, delayMillis = 220)),
-                exit = fadeOut(androidx.compose.animation.core.tween(120)),
+                enter = fadeIn(Motion.decelerate(240, delayMillis = 200)),
+                exit = fadeOut(Motion.accelerate(120)),
                 modifier = Modifier.align(Alignment.BottomCenter),
             ) {
                 Column(
@@ -474,8 +474,9 @@ fun KlangApp(
 
             AnimatedVisibility(
                 visible = nowPlayingOpen && player.song != null,
-                enter = slideInVertically(androidx.compose.animation.core.tween(340, easing = androidx.compose.animation.core.FastOutSlowInEasing)) { it },
-                exit = slideOutVertically(androidx.compose.animation.core.tween(280, easing = androidx.compose.animation.core.FastOutSlowInEasing)) { it },
+                enter = slideInVertically(Motion.emphasized(Motion.COVER_MS)) { it },
+                // 退场用加速曲线一口气滑出屏幕，并叠一层淡出：减速曲线的尾巴会让页面上沿在屏幕底部停留一下再突然消失（看起来像闪一下）
+                exit = slideOutVertically(Motion.accelerate(320)) { it } + fadeOut(Motion.accelerate(320)),
             ) {
                 androidx.compose.runtime.CompositionLocalProvider(LocalSharedScope provides sharedScope, LocalCoverVisibility provides this@AnimatedVisibility) {
                     NowPlayingScreen(

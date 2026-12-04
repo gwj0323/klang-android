@@ -130,14 +130,14 @@ private fun SyncedLyrics(
             itemsIndexed(lines, key = { i, l -> "$i:${l.timeMs}" }) { index, line ->
                 val isActive = index == active
                 val distance = if (active < 0) 3 else kotlin.math.abs(index - active)
-                val scale by animateFloatAsState(if (isActive) 1f else 0.94f, tween(300), label = "scale")
+                val scale by animateFloatAsState(if (isActive) 1f else 0.94f, Motion.emphasized(320), label = "scale")
                 val alpha by animateFloatAsState(
                     when {
                         isActive -> 1f
                         distance == 1 -> 0.5f
                         else -> 0.32f
                     },
-                    tween(300), label = "alpha",
+                    Motion.emphasized(320), label = "alpha",
                 )
                 Column(
                     Modifier

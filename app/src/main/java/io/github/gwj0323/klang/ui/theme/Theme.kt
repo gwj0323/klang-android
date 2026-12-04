@@ -70,7 +70,7 @@ fun KlangTheme(seed: Color? = null, content: @Composable () -> Unit) {
         else -> LightColors
     }
     val target = if (seed != null) base.withSeed(seed, dark) else base
-    val spec = tween<Color>(600)
+    val spec = tween<Color>(600, easing = io.github.gwj0323.klang.ui.Motion.Emphasized)
     val primary by animateColorAsState(target.primary, spec, label = "primary")
     val onPrimary by animateColorAsState(target.onPrimary, spec, label = "onPrimary")
     val primaryContainer by animateColorAsState(target.primaryContainer, spec, label = "primaryContainer")

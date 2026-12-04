@@ -83,10 +83,10 @@ private fun lighten(c: Color): Color {
  */
 @Composable
 fun FluidBackground(palette: CoverPalette, playing: Boolean, modifier: Modifier = Modifier) {
-    val c0 by animateColorAsState(palette.colors.getOrElse(0) { Color.DarkGray }, tween(1200), label = "c0")
-    val c1 by animateColorAsState(palette.colors.getOrElse(1) { Color.DarkGray }, tween(1200), label = "c1")
-    val c2 by animateColorAsState(palette.colors.getOrElse(2) { Color.DarkGray }, tween(1200), label = "c2")
-    val c3 by animateColorAsState(palette.colors.getOrElse(3) { Color.DarkGray }, tween(1200), label = "c3")
+    val c0 by animateColorAsState(palette.colors.getOrElse(0) { Color.DarkGray }, Motion.emphasized(1200), label = "c0")
+    val c1 by animateColorAsState(palette.colors.getOrElse(1) { Color.DarkGray }, Motion.emphasized(1200), label = "c1")
+    val c2 by animateColorAsState(palette.colors.getOrElse(2) { Color.DarkGray }, Motion.emphasized(1200), label = "c2")
+    val c3 by animateColorAsState(palette.colors.getOrElse(3) { Color.DarkGray }, Motion.emphasized(1200), label = "c3")
 
     var t by remember { mutableLongStateOf(0L) }
     LaunchedEffect(playing) {
