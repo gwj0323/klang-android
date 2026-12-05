@@ -55,6 +55,9 @@ fun rememberSmoothPosition(positionMs: Long, playing: Boolean, speed: Float): Lo
     val clock = remember { SmoothClock() }
     var frameMs by remember { mutableLongStateOf(0L) }
     LaunchedEffect(playing) {
+        // 暂停时把帧时间清零：恢复播放后第一帧重新以当前进度为起点，
+        // 否则会拿暂停前的旧帧时间外推，把整段暂停时长算进进度，高亮先往前跳再退回来
+        if (!playing) frameMs = 0L
         while (isActive && playing) withFrameMillis { frameMs = it }
     }
     return clock.value(positionMs, frameMs, playing, speed)
@@ -73,6 +76,11 @@ private class SmoothClock {
 
     fun value(pos: Long, frame: Long, playing: Boolean, speed: Float): Long {
         if (!playing || frame == 0L) {
+            shown = pos; reported = pos; reportedAt = 0L; lastFrame = 0L
+            return pos
+        }
+        if (lastFrame == 0L) {
+            // 刚开始 / 刚恢复播放的第一帧：以当前上报进度为起点
             shown = pos; reported = pos; reportedAt = frame; lastFrame = frame
             return pos
         }
@@ -131,11 +139,14 @@ private fun SyncedLyrics(
     val listState = rememberLazyListState()
     // 用户手动滚动后 3 秒内不自动跟随
     var userScrollAt by remember { mutableLongStateOf(0L) }
-    val scrolling = listState.isScrollInProgress
     val currentActive by rememberUpdatedState(active)
 
-    LaunchedEffect(scrolling) {
-        if (scrolling) userScrollAt = System.currentTimeMillis()
+    // 只认手指拖动：自动滚到当前行时 isScrollInProgress 也会变 true，
+    // 以前把它也当成“用户在滚”，行间隔短于 3 秒的快歌里歌词会一直跟不上
+    LaunchedEffect(listState) {
+        listState.interactionSource.interactions.collect {
+            if (it is androidx.compose.foundation.interaction.DragInteraction) userScrollAt = System.currentTimeMillis()
+        }
     }
 
     BoxWithConstraints(modifier.fillMaxSize()) {

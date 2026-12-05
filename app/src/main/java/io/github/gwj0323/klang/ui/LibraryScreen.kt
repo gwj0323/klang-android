@@ -230,11 +230,11 @@ private fun PlaylistList(
         }
         if (netease.isNotEmpty()) {
             section("网易云音乐", netease.size)
-            items(netease, key = { "ne:" + it.id }) { p -> CloudPlaylistRow(p) { onOpenCloud(p) } }
+            itemsIndexed(netease, key = { i, p -> "ne:$i:${p.id}" }) { _, p -> CloudPlaylistRow(p) { onOpenCloud(p) } }
         }
         if (qq.isNotEmpty()) {
             section("QQ 音乐", qq.size)
-            items(qq, key = { "qq:" + it.id }) { p -> CloudPlaylistRow(p) { onOpenCloud(p) } }
+            itemsIndexed(qq, key = { i, p -> "qq:$i:${p.id}" }) { _, p -> CloudPlaylistRow(p) { onOpenCloud(p) } }
         }
         section("本地", playlists.size)
         items(playlists, key = { it.id }) { p ->

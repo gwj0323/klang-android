@@ -45,6 +45,7 @@ class AppGraph(context: Context) {
     val qq = QQMusicApi(http, secure, settings)
     val localLibrary = LocalLibrary(context)
     val playlists = PlaylistStore(context, appScope)
+    val sleepTimer = io.github.gwj0323.klang.playback.SleepTimer(appScope)
     val listCache = io.github.gwj0323.klang.data.ListCache(context)
     val queueStore = QueueStore(context)
     val history = HistoryStore(context)

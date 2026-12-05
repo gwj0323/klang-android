@@ -33,6 +33,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -110,7 +111,12 @@ fun CollectionHero(
     val statusTop = WindowInsets.statusBars.getTop(density)
     val barBottom = statusTop + with(density) { 64.dp.toPx() }
     val fadeRange = with(density) { 120.dp.toPx() }
-    androidx.compose.runtime.DisposableEffect(progress) { onDispose { progress?.floatValue = 1f } }
+    // 页头被滚出列表（不再测量）时标题栏应为实色；但离开页面时页头还在顶部，就保持原值，
+    // 免得下次进来先闪一帧实色标题栏
+    val lastBottom = remember { floatArrayOf(Float.MAX_VALUE) }
+    androidx.compose.runtime.DisposableEffect(progress) {
+        onDispose { if (lastBottom[0] < barBottom + fadeRange * 2) progress?.floatValue = 1f }
+    }
 
     androidx.compose.foundation.layout.Box(
         Modifier
@@ -119,6 +125,7 @@ fun CollectionHero(
             .onGloballyPositioned { c ->
                 // 页头底边离标题栏还有 120dp 时开始变实，碰到标题栏时完全实色
                 val bottom = c.positionInRoot().y + c.size.height
+                lastBottom[0] = bottom
                 progress?.floatValue = ((barBottom + fadeRange - bottom) / fadeRange).coerceIn(0f, 1f)
             },
     ) {

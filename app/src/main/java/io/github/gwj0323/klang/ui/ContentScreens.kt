@@ -176,7 +176,7 @@ fun ArtistContent(
                     item { SectionTitle("专辑 · ${page.albums.size}") }
                     item {
                         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            items(page.albums, key = { it.id }) { al -> AlbumCard(al) { onOpenAlbum(al) } }
+                            itemsIndexed(page.albums, key = { i, al -> "$i:${al.id}" }) { _, al -> AlbumCard(al) { onOpenAlbum(al) } }
                         }
                     }
                 }
@@ -383,13 +383,14 @@ fun SearchContent(
                     SearchTab.Songs -> {
                         val r by cloud.searchResults.collectAsStateWithLifecycle()
                         ResultList(r, "没有找到相关歌曲", cloud::retrySearch, bottom) { list ->
-                            itemsIndexed(list, key = { _, s -> s.key }) { i, s -> SongRow(s, s.key == currentMediaId, { onPlay(list, i) }, actions) }
+                            // 键带上序号：接口分页偶尔返回重复的歌，重复键会直接让列表崩溃
+                            itemsIndexed(list, key = { i, s -> "$i:${s.key}" }) { i, s -> SongRow(s, s.key == currentMediaId, { onPlay(list, i) }, actions) }
                         }
                     }
                     SearchTab.Artists -> {
                         val r by cloud.artistResults.collectAsStateWithLifecycle()
                         ResultList(r, "没有找到相关歌手", cloud::retrySearch, bottom) { list ->
-                            items(list, key = { it.id }) { a ->
+                            itemsIndexed(list, key = { i, a -> "$i:${a.id}" }) { _, a ->
                                 Row(Modifier.fillMaxWidth().clickable { onOpenArtist(a) }.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                                     RemoteArtwork(a.picUrl, CircleShape, Modifier.size(56.dp))
                                     Spacer(Modifier.width(14.dp))
@@ -405,7 +406,7 @@ fun SearchContent(
                     SearchTab.Albums -> {
                         val r by cloud.albumResults.collectAsStateWithLifecycle()
                         ResultList(r, "没有找到相关专辑", cloud::retrySearch, bottom) { list ->
-                            items(list, key = { it.id }) { al ->
+                            itemsIndexed(list, key = { i, al -> "$i:${al.id}" }) { _, al ->
                                 Row(Modifier.fillMaxWidth().clickable { onOpenAlbum(al) }.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                                     RemoteArtwork(al.coverUrl, RoundedCornerShape(10.dp), Modifier.size(56.dp))
                                     Spacer(Modifier.width(14.dp))
@@ -425,7 +426,7 @@ fun SearchContent(
                     SearchTab.Playlists -> {
                         val r by cloud.playlistResults.collectAsStateWithLifecycle()
                         ResultList(r, "没有找到相关歌单", cloud::retrySearch, bottom) { list ->
-                            items(list, key = { it.id }) { p -> PlaylistRow(p) { onOpenPlaylist(p) } }
+                            itemsIndexed(list, key = { i, p -> "$i:${p.id}" }) { _, p -> PlaylistRow(p) { onOpenPlaylist(p) } }
                         }
                     }
                 }

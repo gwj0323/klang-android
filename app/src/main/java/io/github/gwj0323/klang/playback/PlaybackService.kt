@@ -105,6 +105,7 @@ class PlaybackService : MediaLibraryService() {
         // 提前准备下一首（切歌时几乎无缝）
         player.preloadConfiguration = ExoPlayer.PreloadConfiguration(20_000_000L)
         exo = player
+        g.sleepTimer.attach(player)
 
         val launchIntent = packageManager.getLaunchIntentForPackage(packageName)
             ?.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
@@ -420,6 +421,7 @@ class PlaybackService : MediaLibraryService() {
         prefetcher?.stop()
         lyricJob?.cancel()
         likeJob?.cancel()
+        exo?.let { graph.sleepTimer.detach(it) }
         session?.run {
             player.release()
             release()

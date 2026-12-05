@@ -53,13 +53,28 @@ class DownloadStore(private val context: Context, private val graph: AppGraph) {
     val keys: StateFlow<Set<String>> = _keys.asStateFlow()
 
     private val queue = Channel<Song>(Channel.UNLIMITED)
+    private val saves = Channel<List<DownloadedSong>>(Channel.CONFLATED)
     private val pending = LinkedHashMap<String, Song>()
 
     init {
         // 索引在后台读，播放服务查本地文件走 fileFor（内存里没有时直接看索引里的路径）
         graph.appScope.launch(Dispatchers.IO) {
             val list = runCatching { parse(JSONArray(index.readText())) }.getOrDefault(emptyList()).filter { it.file.isFile }
-            publish(list, save = false)
+            // 读索引期间可能已经有歌下完了：合并而不是覆盖
+            synchronized(this@DownloadStore) {
+                val fresh = _items.value
+                publish(list.filterNot { old -> fresh.any { it.song.key == old.song.key } } + fresh, save = fresh.isNotEmpty())
+            }
+        }
+        // 索引写盘只留最新一份，按顺序写，避免两次保存交错时旧列表盖掉新列表
+        graph.appScope.launch(Dispatchers.IO) {
+            for (list in saves) {
+                runCatching {
+                    index.writeAtomically(JSONArray().apply {
+                        list.forEach { put(JSONObject().put("song", it.song.toJson()).put("path", it.path).put("size", it.sizeBytes).put("q", it.quality).put("at", it.atMs)) }
+                    }.toString())
+                }
+            }
         }
         graph.appScope.launch(Dispatchers.IO) {
             for (song in queue) {
@@ -114,14 +129,18 @@ class DownloadStore(private val context: Context, private val graph: AppGraph) {
     }
 
     fun delete(key: String) {
-        val item = _items.value.firstOrNull { it.song.key == key } ?: return
-        item.file.delete()
-        publish(_items.value - item)
+        synchronized(this) {
+            val item = _items.value.firstOrNull { it.song.key == key } ?: return
+            item.file.delete()
+            publish(_items.value - item)
+        }
     }
 
     fun deleteAll() {
-        _items.value.forEach { it.file.delete() }
-        publish(emptyList())
+        synchronized(this) {
+            _items.value.forEach { it.file.delete() }
+            publish(emptyList())
+        }
     }
 
     val totalBytes: Long get() = _items.value.sumOf { it.sizeBytes }
@@ -134,6 +153,7 @@ class DownloadStore(private val context: Context, private val graph: AppGraph) {
         val target = File(dir, "$name [${song.source.key}-${song.id}].$ext")
         val tmp = File(dir, target.name + ".part")
         val req = Request.Builder().url(url).apply { headers.forEach { (k, v) -> header(k, v) } }.build()
+        try {
         graph.http.newCall(req).execute().use { rsp ->
             if (!rsp.isSuccessful) throw IOException("服务器返回 ${rsp.code}")
             val body = rsp.body
@@ -160,30 +180,27 @@ class DownloadStore(private val context: Context, private val graph: AppGraph) {
                     }
                 }
             }
-            if (total > 0 && done < total) {
-                tmp.delete()
-                throw IOException("下载不完整")
-            }
+            if (total > 0 && done < total) throw IOException("下载不完整")
+        }
+        } catch (e: Throwable) {
+            // 断网、超时等中途失败：不留半截的 .part 文件
+            tmp.delete()
+            throw e
         }
         target.delete()
         if (!tmp.renameTo(target)) throw IOException("无法保存文件")
         // 顺便把歌词缓存下来，离线也有歌词
         runCatching { graph.lyrics.load(song, allowOnline = true) }
         val item = DownloadedSong(song, target.absolutePath, target.length(), quality, System.currentTimeMillis())
-        publish(_items.value.filterNot { it.song.key == song.key } + item)
+        synchronized(this) { publish(_items.value.filterNot { it.song.key == song.key } + item) }
         _tasks.update { it - song.key }
     }
 
+    /** 调用方需持有 this 的锁（读改写 _items）。 */
     private fun publish(list: List<DownloadedSong>, save: Boolean = true) {
         _items.value = list
         _keys.value = list.mapTo(HashSet()) { it.song.key }
-        if (save) graph.appScope.launch(Dispatchers.IO) {
-            runCatching {
-                index.writeAtomically(JSONArray().apply {
-                    list.forEach { put(JSONObject().put("song", it.song.toJson()).put("path", it.path).put("size", it.sizeBytes).put("q", it.quality).put("at", it.atMs)) }
-                }.toString())
-            }
-        }
+        if (save) saves.trySend(list)
     }
 
     private fun parse(arr: JSONArray): List<DownloadedSong> = (0 until arr.length()).mapNotNull { i ->

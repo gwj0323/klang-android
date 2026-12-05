@@ -109,7 +109,8 @@ fun HomeContent(
             item(key = "recent-title", contentType = "title") { SectionTitle("最近播放", action = "全部播放" to { onPlay(recent, 0) }) }
             item(key = "recent", contentType = "row") {
                 LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    itemsIndexed(recent.take(20), key = { _, s -> s.key }) { i, s ->
+                    // 键都带上序号：接口偶尔返回重复条目，重复键会让整个首页崩溃
+                    itemsIndexed(recent.take(20), key = { i, s -> "$i:${s.key}" }) { i, s ->
                         Column(Modifier.width(112.dp).bouncyClick(pressedScale = 0.95f) { onPlay(recent, i) }) {
                             SongArtwork(s, RoundedCornerShape(12.dp), Modifier.size(112.dp))
                             Spacer(Modifier.height(6.dp))
@@ -129,7 +130,7 @@ fun HomeContent(
                 item(key = "top-title", contentType = "title") { SectionTitle("排行榜") }
                 item(key = "top", contentType = "row") {
                     LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        items(r.value, key = { it.id }) { p -> ChartCard(p) { onOpenPlaylist(p) } }
+                        itemsIndexed(r.value, key = { i, p -> "$i:${p.id}" }) { _, p -> ChartCard(p) { onOpenPlaylist(p) } }
                     }
                 }
             }
@@ -152,7 +153,7 @@ fun HomeContent(
                         contentPadding = PaddingValues(horizontal = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        gridItemsIndexed(songs, key = { _, s -> s.key }) { i, s -> CompactSongCell(s) { onPlay(songs, i) } }
+                        gridItemsIndexed(songs, key = { i, s -> "$i:${s.key}" }) { i, s -> CompactSongCell(s) { onPlay(songs, i) } }
                     }
                 }
             }
@@ -181,7 +182,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.playlistShelf(
             item(key = "$key-title", contentType = "title") { SectionTitle(title) }
             item(key = key, contentType = "row") {
                 LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    items(load.value, key = { it.id }) { p -> PlaylistCard(p) { onOpen(p) } }
+                    itemsIndexed(load.value, key = { i, p -> "$i:${p.id}" }) { _, p -> PlaylistCard(p) { onOpen(p) } }
                 }
             }
         }

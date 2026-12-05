@@ -307,7 +307,7 @@ fun SettingsContent(
         item {
             GroupRow(
                 2, 4, "缓存上限", icon = Icons.Default.Storage, iconColor = Color(0xFF8B8D98),
-                value = "$cacheMb MB", chevron = true,
+                value = if (cacheMb >= 1024) "${cacheMb / 1024} GB" else "$cacheMb MB", chevron = true,
             ) { cacheDialog = true }
         }
         item {

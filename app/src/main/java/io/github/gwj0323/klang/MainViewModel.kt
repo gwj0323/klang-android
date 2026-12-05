@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -117,9 +118,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val fmMode: StateFlow<Boolean> = _fmMode.asStateFlow()
 
     /** 睡眠定时：到点的时间戳（elapsed），0 = 未设置。 */
-    private val _sleepAt = MutableStateFlow(0L)
-    val sleepAt: StateFlow<Long> = _sleepAt.asStateFlow()
-    private var sleepJob: Job? = null
+    val sleepAt: StateFlow<Long> = g.sleepTimer.at
 
     val neteaseLiked = g.netease.liked
 
@@ -139,12 +138,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         viewModelScope.launch { g.playbackErrors.collect { _messages.emit(it) } }
+        viewModelScope.launch { g.sleepTimer.finished.collect { _messages.emit("定时结束，已暂停") } }
         connect()
         viewModelScope.launch {
-            while (isActive) {
-                // 进度单独一个流：只有播放页订阅，其他页面不会因为进度每 0.2 秒重组一次
-                controller?.let { c -> if (c.isPlaying) _position.value = c.currentPosition.coerceAtLeast(0) }
-                delay(100)
+            // 进度单独一个流：只有播放页订阅，其他页面不会因为进度频繁重组。
+            // 只在有界面订阅时才轮询（collectAsStateWithLifecycle 在后台会取消订阅），切到后台不再每 0.1 秒跨进程查一次
+            _position.subscriptionCount.collectLatest { n ->
+                if (n == 0) return@collectLatest
+                while (isActive) {
+                    controller?.let { c -> if (c.isPlaying) _position.value = c.currentPosition.coerceAtLeast(0) }
+                    delay(100)
+                }
             }
         }
     }
@@ -447,7 +451,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** 把正在显示的这一句对齐到当前播放位置（点“正在演唱的那一句”自动对齐）。 */
     fun alignLyricLine(line: LyricLine) {
         val song = _player.value.song ?: return
-        val v = line.timeMs - _position.value
+        // 直接取播放器当前位置（轮询值最多落后 0.1 秒）
+        val now = controller?.currentPosition?.coerceAtLeast(0) ?: _position.value
+        val v = line.timeMs - now
         _lyricOffset.value = v
         g.lyrics.setOffsetMs(song, v)
         _messages.tryEmit("歌词已对齐（${if (v >= 0) "提前" else "延后"} ${kotlin.math.abs(v) / 1000.0} 秒）")
@@ -573,21 +579,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---- 睡眠定时 ----
 
-    fun setSleepTimer(minutes: Int) {
-        sleepJob?.cancel()
-        if (minutes <= 0) {
-            _sleepAt.value = 0
-            return
-        }
-        val at = android.os.SystemClock.elapsedRealtime() + minutes * 60_000L
-        _sleepAt.value = at
-        sleepJob = viewModelScope.launch {
-            while (android.os.SystemClock.elapsedRealtime() < at) delay(1000)
-            controller?.pause()
-            _sleepAt.value = 0
-            _messages.tryEmit("定时结束，已暂停")
-        }
-    }
+    /** 计时在进程级的 [io.github.gwj0323.klang.playback.SleepTimer] 里跑，界面被回收也不会丢。 */
+    fun setSleepTimer(minutes: Int) = g.sleepTimer.set(minutes)
 
     // ---- 内部 ----
 
