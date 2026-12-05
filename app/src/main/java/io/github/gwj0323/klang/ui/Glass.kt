@@ -37,6 +37,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -86,11 +87,22 @@ val LocalBackdrop = staticCompositionLocalOf<LayerBackdrop?> { null }
  * 液态玻璃表面：对身后的内容做 vibrancy（提饱和）+ 模糊 + 透镜折射（Android 13+），
  * 再叠一层很淡的底色和高光。没有 backdrop 时退化为半透明底色。
  */
+/** 设置里的“液态玻璃”开关。 */
+val LocalGlassEnabled = staticCompositionLocalOf { true }
+
 @Composable
 fun Modifier.liquidGlass(shape: Shape, strong: Boolean = true): Modifier {
     val backdrop = LocalBackdrop.current
-    val dark = isSystemInDarkTheme()
+    val dark = io.github.gwj0323.klang.ui.theme.LocalDarkTheme.current
     val tint = if (dark) Color(0xFF1C1C1E).copy(alpha = 0.42f) else Color.White.copy(alpha = 0.38f)
+    if (!LocalGlassEnabled.current) {
+        // 关闭液态玻璃：不取背景、不折射，用接近不透明的面板色 + 一圈细描边
+        val scheme = MaterialTheme.colorScheme
+        return this
+            .clip(shape)
+            .background(scheme.surfaceContainerHigh.copy(alpha = 0.97f))
+            .border(0.5.dp, scheme.outlineVariant.copy(alpha = 0.6f), shape)
+    }
     if (backdrop == null) return this.clip(shape).background(tint.copy(alpha = 0.85f))
     return this.drawBackdrop(
         backdrop = backdrop,
@@ -173,7 +185,7 @@ fun GlassTabBar(
     val barScale by animateFloatAsState(if (dragging) 1.03f else 1f, spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMedium), label = "bar-scale")
     val pillScale by animateFloatAsState(if (dragging) 1.12f else 1f, spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMedium), label = "pill-scale")
     val shape = RoundedCornerShape(50)
-    val dark = isSystemInDarkTheme()
+    val dark = io.github.gwj0323.klang.ui.theme.LocalDarkTheme.current
     val content = MaterialTheme.colorScheme.onSurface
     val accent = MaterialTheme.colorScheme.primary
     val pillColor = if (dark) Color.White.copy(alpha = 0.16f) else accent.copy(alpha = 0.13f)

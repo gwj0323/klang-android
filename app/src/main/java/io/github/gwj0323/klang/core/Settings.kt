@@ -53,6 +53,12 @@ class Settings(context: Context) {
     /** 界面强调色跟随当前歌曲封面。 */
     val coverTheme = bool("cover_theme", true)
 
+    /** 深浅色：system（跟随系统）/ light / dark。 */
+    val themeMode = string("theme_mode", "system")
+
+    /** 底栏 / 迷你播放器用液态玻璃（关掉则用普通半透明底，更省电）。 */
+    val liquidGlass = bool("liquid_glass", true)
+
     inner class Pref<T>(
         private val key: String,
         initial: T,

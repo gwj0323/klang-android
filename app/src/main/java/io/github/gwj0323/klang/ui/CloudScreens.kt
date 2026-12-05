@@ -2,6 +2,8 @@ package io.github.gwj0323.klang.ui
 
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.material.icons.filled.BlurOn
+import androidx.compose.material.icons.filled.DarkMode
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -105,29 +107,15 @@ fun PlaylistContent(
     when (load) {
         is Load.Done -> LazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding) {
             item {
-                Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    RemoteArtwork(playlist.coverUrl, RoundedCornerShape(16.dp), Modifier.size(120.dp))
-                    Spacer(Modifier.width(16.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(playlist.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, maxLines = 3)
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            (if (playlist.source == SongSource.NETEASE) "网易云音乐" else "QQ 音乐") + " · ${load.value.size} 首",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(onClick = { onPlay(load.value, 0) }, enabled = load.value.isNotEmpty()) { Text("播放") }
-                            FilledTonalButton(onClick = { onShuffle(load.value) }, enabled = load.value.isNotEmpty()) {
-                                Icon(Icons.Default.Shuffle, null, Modifier.size(18.dp))
-                            }
-                            if (onDownloadAll != null) FilledTonalButton(onClick = { onDownloadAll(load.value) }, enabled = load.value.isNotEmpty()) {
-                                Icon(Icons.Default.Download, "全部下载", Modifier.size(18.dp))
-                            }
-                        }
-                    }
-                }
+                CollectionHero(
+                    artwork = { RemoteArtwork(playlist.coverUrl, RoundedCornerShape(18.dp), it) },
+                    title = playlist.name,
+                    subtitle = (if (playlist.source == SongSource.NETEASE) "网易云音乐" else "QQ 音乐") + " · ${load.value.size} 首",
+                    songs = load.value,
+                    onPlay = onPlay,
+                    onShuffle = onShuffle,
+                    onDownloadAll = onDownloadAll,
+                )
             }
             itemsIndexed(load.value, key = { i, s -> "$i:${s.key}" }) { i, s ->
                 SongRow(s, s.key == currentMediaId, { onPlay(load.value, i) }, actions, index = i + 1)
@@ -283,6 +271,10 @@ fun SettingsContent(
     val crashCount = remember { io.github.gwj0323.klang.core.CrashLog.count(context) }
     var qualityDialog by remember { mutableStateOf<SongSource?>(null) }
     var cacheDialog by remember { mutableStateOf(false) }
+    var themeDialog by remember { mutableStateOf(false) }
+    val themeMode by settings.themeMode.flow.collectAsStateWithLifecycle()
+    val liquidGlass by settings.liquidGlass.flow.collectAsStateWithLifecycle()
+    val themeModes = listOf("system" to "跟随系统", "light" to "浅色", "dark" to "深色")
 
     val versionName = remember {
         runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull().orEmpty()
@@ -323,30 +315,45 @@ fun SettingsContent(
         }
         item { GroupFooter("修改上限后需重启应用") }
 
+        item { GroupHeader("外观") }
+        item {
+            GroupRow(
+                0, 3, "深色模式", icon = Icons.Default.DarkMode, iconColor = Color(0xFF3A3F4B),
+                value = themeModes.firstOrNull { it.first == themeMode }?.second, chevron = true,
+            ) { themeDialog = true }
+        }
+        item {
+            GroupRow(
+                1, 3, "主题色跟随封面", icon = Icons.Default.Palette, iconColor = Color(0xFF8E4EC6),
+                trailing = { Switch(checked = coverTheme, onCheckedChange = { settings.coverTheme.value = it }) },
+            ) { settings.coverTheme.value = !coverTheme }
+        }
+        item {
+            GroupRow(
+                2, 3, "液态玻璃导航栏", icon = Icons.Default.BlurOn, iconColor = Color(0xFF0090FF),
+                trailing = { Switch(checked = liquidGlass, onCheckedChange = { settings.liquidGlass.value = it }) },
+            ) { settings.liquidGlass.value = !liquidGlass }
+        }
+        item { GroupFooter("关闭液态玻璃后底栏改用普通底色，更省电") }
+
         item { GroupHeader("播放体验") }
         item {
             GroupRow(
-                0, 4, "自动续播", icon = Icons.Default.AllInclusive, iconColor = Color(0xFF3E63DD),
+                0, 3, "自动续播", icon = Icons.Default.AllInclusive, iconColor = Color(0xFF3E63DD),
                 trailing = { Switch(checked = autoContinue, onCheckedChange = { settings.autoContinue.value = it }) },
             ) { settings.autoContinue.value = !autoContinue }
         }
         item {
             GroupRow(
-                1, 4, "下载管理", icon = Icons.Default.Download, iconColor = Color(0xFF12A594),
+                1, 3, "下载管理", icon = Icons.Default.Download, iconColor = Color(0xFF12A594),
                 value = downloadCount.takeIf { it > 0 }?.let { "$it 首" }, chevron = true, onClick = onDownloads,
             )
         }
         item {
             GroupRow(
-                2, 4, "触感反馈", icon = Icons.Default.Vibration, iconColor = Color(0xFFF76B15),
+                2, 3, "触感反馈", icon = Icons.Default.Vibration, iconColor = Color(0xFFF76B15),
                 trailing = { Switch(checked = haptics, onCheckedChange = { settings.haptics.value = it }) },
             ) { settings.haptics.value = !haptics }
-        }
-        item {
-            GroupRow(
-                3, 4, "主题色跟随封面", icon = Icons.Default.Palette, iconColor = Color(0xFF8E4EC6),
-                trailing = { Switch(checked = coverTheme, onCheckedChange = { settings.coverTheme.value = it }) },
-            ) { settings.coverTheme.value = !coverTheme }
         }
         item { GroupFooter("播完后自动播放相似歌曲") }
 
@@ -410,6 +417,15 @@ fun SettingsContent(
             current = current,
             onPick = { if (src == SongSource.NETEASE) settings.neteaseQuality.value = it else settings.qqQuality.value = it },
             onDismiss = { qualityDialog = null },
+        )
+    }
+    if (themeDialog) {
+        ChoiceSheet(
+            title = "深色模式",
+            options = themeModes,
+            current = themeMode,
+            onPick = { settings.themeMode.value = it },
+            onDismiss = { themeDialog = false },
         )
     }
     if (cacheDialog) {

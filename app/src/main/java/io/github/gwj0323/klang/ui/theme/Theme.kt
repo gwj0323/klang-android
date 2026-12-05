@@ -59,9 +59,12 @@ private fun ColorScheme.withSeed(seed: Color, dark: Boolean): ColorScheme =
  * 跟随系统深浅色；Android 12+ 使用 Material You 动态取色，对应 Windows 版“使用系统主题”。
  * seed 不为空时，强调色跟随当前歌曲封面（换歌时平滑过渡）。
  */
+/** 当前是否深色（用户可在设置里强制深 / 浅色，不能直接用 isSystemInDarkTheme）。 */
+val LocalDarkTheme = androidx.compose.runtime.staticCompositionLocalOf { false }
+
 @Composable
-fun KlangTheme(seed: Color? = null, content: @Composable () -> Unit) {
-    val dark = isSystemInDarkTheme()
+fun KlangTheme(seed: Color? = null, darkTheme: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
+    val dark = darkTheme
     val context = LocalContext.current
     val base = when {
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
@@ -84,6 +87,6 @@ fun KlangTheme(seed: Color? = null, content: @Composable () -> Unit) {
     MaterialTheme(colorScheme = scheme) {
         // 不在 Surface 里的文字和图标（玻璃迷你播放条、悬浮控件等）默认是黑色，暗色模式下会看不见；
         // 这里统一给一个跟随深浅色的默认前景色
-        CompositionLocalProvider(LocalContentColor provides scheme.onBackground, content = content)
+        CompositionLocalProvider(LocalContentColor provides scheme.onBackground, LocalDarkTheme provides dark, content = content)
     }
 }

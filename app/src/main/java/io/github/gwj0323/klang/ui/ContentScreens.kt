@@ -223,7 +223,7 @@ fun AlbumContent(
             LazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding) {
                 item {
                     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        RemoteArtwork(al.coverUrl, RoundedCornerShape(18.dp), Modifier.size(220.dp))
+                        RemoteArtwork(al.coverUrl, RoundedCornerShape(18.dp), Modifier.size(heroArtSize()))
                         Spacer(Modifier.height(16.dp))
                         Text(al.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
                         Spacer(Modifier.height(4.dp))
@@ -250,7 +250,7 @@ fun AlbumContent(
                             )
                         }
                         Spacer(Modifier.height(14.dp))
-                        PlayButtons(songs, onPlay, onShuffle, onDownloadAll)
+                        CollectionButtons(songs, onPlay, onShuffle, onDownloadAll)
                     }
                 }
                 itemsIndexed(songs, key = { i, s -> "$i:${s.key}" }) { i, s ->

@@ -48,13 +48,29 @@ class MainActivity : ComponentActivity() {
             val player by vm.player.collectAsStateWithLifecycle()
             val palette = io.github.gwj0323.klang.ui.rememberCoverPalette(player.song)
             val seed = palette.takeIf { coverTheme && player.song != null && it != io.github.gwj0323.klang.ui.CoverPalette.DEFAULT }?.accent
-            KlangTheme(seed = seed) {
-                KlangApp(
-                    vm = vm,
-                    cloud = cloud,
-                    onRequestPermission = ::askForPermissions,
-                    onOpenSettings = ::openAppSettings,
-                )
+            val themeMode by vm.settings.themeMode.flow.collectAsStateWithLifecycle()
+            val liquidGlass by vm.settings.liquidGlass.flow.collectAsStateWithLifecycle()
+            val systemDark = androidx.compose.foundation.isSystemInDarkTheme()
+            val dark = when (themeMode) {
+                "light" -> false
+                "dark" -> true
+                else -> systemDark
+            }
+            // 状态栏 / 导航栏图标颜色跟着应用的深浅色走，而不是系统的
+            androidx.compose.runtime.LaunchedEffect(dark) {
+                val style = if (dark) androidx.activity.SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+                else androidx.activity.SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
+                enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+            }
+            KlangTheme(seed = seed, darkTheme = dark) {
+                androidx.compose.runtime.CompositionLocalProvider(io.github.gwj0323.klang.ui.LocalGlassEnabled provides liquidGlass) {
+                    KlangApp(
+                        vm = vm,
+                        cloud = cloud,
+                        onRequestPermission = ::askForPermissions,
+                        onOpenSettings = ::openAppSettings,
+                    )
+                }
             }
         }
         if (savedInstanceState == null && !hasAudioPermission()) askForPermissions()
