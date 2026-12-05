@@ -1,6 +1,7 @@
 package io.github.gwj0323.klang.ui
 
 import androidx.compose.animation.togetherWith
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.draw.drawBehind
 import androidx.activity.compose.BackHandler
@@ -201,8 +202,24 @@ fun KlangApp(
         if (t is Screen.Login) cloud.cancelQr()
     }
 
-    BackHandler(enabled = nowPlayingOpen) { nowPlayingOpen = false }
-    BackHandler(enabled = !nowPlayingOpen && stack.isNotEmpty()) { pop() }
+    // 页面切换用可“拖动进度”的过渡：普通跳转时自动播放；返回手势时跟着手指的进度走（预见式返回）
+    val dest = Dest(stack.size, stack.lastOrNull(), tab)
+    val navState = remember { androidx.compose.animation.core.SeekableTransitionState(dest) }
+    LaunchedEffect(dest) { navState.animateTo(dest) }
+
+    // 播放页自己处理返回手势（跟手缩小）；这里只兜底“播放页标记为打开但没有歌”的情况
+    BackHandler(enabled = nowPlayingOpen && player.song == null) { nowPlayingOpen = false }
+    // 预见式返回：手势过程中，当前页跟着手指向右滑开，下面露出上一页；松手完成返回，取消则弹回
+    androidx.activity.compose.PredictiveBackHandler(enabled = !nowPlayingOpen && stack.isNotEmpty()) { progress ->
+        val prev = Dest(stack.size - 1, stack.getOrNull(stack.size - 2), tab)
+        try {
+            progress.collect { e -> navState.seekTo(e.progress, targetState = prev) }
+            pop()
+        } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+            scope.launch { navState.animateTo(navState.currentState) }
+            throw e
+        }
+    }
     BackHandler(enabled = !nowPlayingOpen && stack.isEmpty() && librarySearch) {
         librarySearch = false
         vm.setQuery("")
@@ -227,10 +244,9 @@ fun KlangApp(
             // 内容层：悬浮的玻璃控件从这一层取像
             Box(Modifier.fillMaxSize().layerBackdrop(backdrop).background(background)) {
                 // 页面切换动画：进入二级页从右侧滑入，返回反向滑出；切换标签淡入淡出
-                val dest = Dest(stack.size, stack.lastOrNull(), tab)
                 val saveable = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
-                androidx.compose.animation.AnimatedContent(
-                    targetState = dest,
+                val navTransition = androidx.compose.animation.core.rememberTransition(navState, label = "nav")
+                navTransition.AnimatedContent(
                     transitionSpec = {
                         // iOS 式：新页面不透明地从右侧盖上来，旧页面向左略移；返回时当前页向右滑走，露出下面的上一页。
                         // 不做淡入淡出，避免两页半透明叠在一起（看起来像内容重复、画面抽动）。
@@ -259,7 +275,6 @@ fun KlangApp(
                         }
                     },
                     contentKey = { navKey(it) },
-                    label = "nav",
                 ) { d ->
                 // 每个页面的滚动位置等状态单独保存：返回上一页时还在原来的位置，不会重建后跳回顶部
                 saveable.SaveableStateProvider(navKey(d)) {

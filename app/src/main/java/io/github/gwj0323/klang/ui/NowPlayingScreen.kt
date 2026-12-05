@@ -1,6 +1,7 @@
 package io.github.gwj0323.klang.ui
 
 import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.background
@@ -131,6 +132,36 @@ fun NowPlayingScreen(
     // 下拉关闭：在顶栏和封面页上往下拖，页面跟手下移；松手超过 1/5 屏高就收起，否则弹回
     val dragY = remember { androidx.compose.animation.core.Animatable(0f) }
     val dismissPx = with(androidx.compose.ui.platform.LocalDensity.current) { 160.dp.toPx() }
+
+    // 预见式返回：返回手势过程中整页跟着进度缩小、下移、变圆角，露出后面的页面；松手收起，取消则弹回
+    val backProgress = remember { androidx.compose.animation.core.Animatable(0f) }
+    val backEdge = remember { mutableStateOf(0) } // 0 左边缘 / 1 右边缘
+    androidx.activity.compose.PredictiveBackHandler { events ->
+        try {
+            events.collect { e ->
+                backEdge.value = e.swipeEdge
+                backProgress.snapTo(e.progress)
+            }
+            onCollapse()
+        } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+            scope.launch { backProgress.animateTo(0f, androidx.compose.animation.core.spring(dampingRatio = 0.8f)) }
+            throw e
+        }
+    }
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val backLayer = Modifier.graphicsLayer {
+        val p = backProgress.value
+        if (p > 0f) {
+            val s = 1f - 0.1f * p
+            scaleX = s
+            scaleY = s
+            // 往手势起始的那一侧轻微偏移，并略微下沉
+            translationX = (if (backEdge.value == 0) 1f else -1f) * with(density) { 16.dp.toPx() } * p
+            translationY = with(density) { 24.dp.toPx() } * p
+            shape = RoundedCornerShape((32f * p).dp)
+            clip = true
+        }
+    }
     val dragToDismiss = Modifier.pointerInput(Unit) {
         detectVerticalDragGestures(
             onDragEnd = {
@@ -153,6 +184,7 @@ fun NowPlayingScreen(
     Box(
         Modifier
             .fillMaxSize()
+            .then(backLayer)
             .offset { androidx.compose.ui.unit.IntOffset(0, dragY.value.toInt()) }
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
     ) {
@@ -194,11 +226,16 @@ fun NowPlayingScreen(
 
             HorizontalPager(state = pager, modifier = Modifier.weight(1f).fillMaxWidth()) { page ->
                 if (page == 0) {
-                    Column(Modifier.fillMaxSize().then(dragToDismiss).padding(start = 18.dp, end = 18.dp, top = 48.dp), verticalArrangement = Arrangement.Center) {
+                    Column(
+                        Modifier.fillMaxSize().then(dragToDismiss).padding(start = 18.dp, end = 18.dp, top = 48.dp),
+                        verticalArrangement = Arrangement.Center,
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
                         SongArtwork(
                             song,
                             coverShape(visiblePercent = 6f, hiddenPercent = 50f),
-                            Modifier.fillMaxWidth().aspectRatio(1f).then(if (song != null) Modifier.sharedCover(song.key) else Modifier)
+                            // 封面约占宽度的 84%，四周留白，不再顶满两侧
+                            Modifier.fillMaxWidth(0.84f).aspectRatio(1f).then(if (song != null) Modifier.sharedCover(song.key) else Modifier)
                                 .clickable { scope.launch { pager.animateScrollToPage(1) } },
                             large = true,
                         )
@@ -221,7 +258,8 @@ fun NowPlayingScreen(
                             },
                             contentAlignment = Alignment.CenterStart,
                             label = "coverLyric",
-                            modifier = Modifier.fillMaxWidth().height(56.dp),
+                            // 和封面左边对齐
+                            modifier = Modifier.fillMaxWidth(0.84f).height(56.dp),
                         ) { i ->
                             Text(
                                 lines?.getOrNull(i)?.text.orEmpty(),
