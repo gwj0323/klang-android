@@ -243,20 +243,18 @@ fun KlangApp(
                                 (androidx.compose.animation.slideInHorizontally(spec) { -it / 4 } togetherWith
                                     androidx.compose.animation.slideOutHorizontally(spec) { it })
                                     .apply { targetContentZIndex = -1f }
-                            // 切换标签：按标签顺序的方向，新页从那一侧轻轻滑入、略微放大并淡入（弹簧，速度连续）；
-                            // 旧页向反方向让开并很快淡出，两页几乎不重叠，不会看起来像内容重复
+                            // 切换标签：旧页很快淡出；新页按标签方向从一侧滑入并淡入。
+                            // 新页的运动整体推迟约 80ms 才开始：新页面第一次组合、测量最重，那一两帧常常掉帧，
+                            // 如果此时就在移动，掉帧会表现成“跳一下”。推迟后这段卡顿发生在新页还完全透明的时候，看不出来；
+                            // 等真正开始滑动时页面已经准备好，后面每一帧都很轻。不做缩放（整页缩放每帧都要重新取样玻璃背景）
                             else -> {
                                 val dir = if (tabOrder(targetState.tab) >= tabOrder(initialState.tab)) 1 else -1
-                                val slide = androidx.compose.animation.core.spring(
-                                    dampingRatio = 1f,
-                                    stiffness = 380f,
-                                    visibilityThreshold = androidx.compose.ui.unit.IntOffset(1, 1),
-                                )
-                                (androidx.compose.animation.slideInHorizontally(slide) { dir * it / 7 } +
-                                    fadeIn(Motion.decelerate(260, delayMillis = 50)) +
-                                    androidx.compose.animation.scaleIn(androidx.compose.animation.core.spring(dampingRatio = 1f, stiffness = 380f), initialScale = 0.97f)) togetherWith
-                                    (androidx.compose.animation.slideOutHorizontally(slide) { -dir * it / 10 } +
-                                        fadeOut(Motion.accelerate(110)))
+                                val ease = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0f, 0f, 1f)
+                                (androidx.compose.animation.slideInHorizontally(
+                                    androidx.compose.animation.core.tween(380, delayMillis = 80, easing = ease),
+                                ) { dir * it / 9 } +
+                                    fadeIn(androidx.compose.animation.core.tween(260, delayMillis = 80, easing = androidx.compose.animation.core.LinearOutSlowInEasing))) togetherWith
+                                    fadeOut(androidx.compose.animation.core.tween(90, easing = androidx.compose.animation.core.FastOutLinearInEasing))
                             }
                         }
                     },

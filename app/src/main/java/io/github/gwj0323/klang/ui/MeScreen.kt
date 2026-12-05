@@ -155,7 +155,8 @@ private fun ProfileHeader(ne: NeteaseAccount?, qq: QQAccount?, onLogin: (SongSou
     val scheme = MaterialTheme.colorScheme
     Column(
         Modifier
-            .padding(horizontal = 16.dp)
+            // 和上面的“我的”大标题拉开一点距离
+            .padding(start = 16.dp, end = 16.dp, top = 14.dp)
             .fillMaxWidth()
             .clip(RoundedCornerShape(26.dp))
             .background(Brush.linearGradient(listOf(scheme.primaryContainer, scheme.tertiaryContainer)))
