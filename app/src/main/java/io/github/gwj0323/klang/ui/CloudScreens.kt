@@ -108,7 +108,7 @@ fun PlaylistContent(
         is Load.Done -> LazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding) {
             item {
                 CollectionHero(
-                    artwork = { RemoteArtwork(playlist.coverUrl, RoundedCornerShape(18.dp), it) },
+                    artwork = { RemoteArtwork(hiResCover(playlist.coverUrl), androidx.compose.ui.graphics.RectangleShape, it) },
                     title = playlist.name,
                     subtitle = (if (playlist.source == SongSource.NETEASE) "网易云音乐" else "QQ 音乐") + " · ${load.value.size} 首",
                     songs = load.value,

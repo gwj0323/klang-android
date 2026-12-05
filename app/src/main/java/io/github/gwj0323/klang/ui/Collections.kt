@@ -1,5 +1,13 @@
 package io.github.gwj0323.klang.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.shape.CornerSize
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -46,7 +54,7 @@ fun SongCollectionContent(
     LazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding) {
         item {
             CollectionHero(
-                artwork = { SongArtwork(songs.firstOrNull(), RoundedCornerShape(18.dp), it, large = true) },
+                artwork = { SongArtwork(songs.firstOrNull(), RectangleShape, it, large = true) },
                 title = title,
                 subtitle = subtitle,
                 songs = songs,
@@ -71,7 +79,18 @@ fun heroArtSize(): androidx.compose.ui.unit.Dp {
     return minOf(cfg.screenWidthDp * 0.58f, cfg.screenHeightDp * 0.30f).dp.coerceIn(160.dp, 280.dp)
 }
 
-/** 歌单 / 合集详情页的页头：居中大封面、标题、副标题，下面一排宽按钮。 */
+/** 沉浸式详情页里，页头把“标题栏该有多实”（0 透明 → 1 实色）写到这里。 */
+val LocalHeroProgress = androidx.compose.runtime.staticCompositionLocalOf<androidx.compose.runtime.MutableFloatState?> { null }
+
+/** 换成大图：网易云 ?param=宽y高、QQ 音乐 R300x300 这类缩略图地址改成 800 像素。 */
+fun hiResCover(url: String?): String? = url
+    ?.replace(Regex("""\?param=\d+y\d+"""), "?param=800y800")
+    ?.replace(Regex("""R\d{2,3}x\d{2,3}M"""), "R800x800M")
+
+/**
+ * 歌单 / 合集详情页的页头：封面铺满屏幕顶部（透明标题栏叠在上面），
+ * 下半部分渐变到页面底色，标题、副标题和按钮叠在渐变上。
+ */
 @Composable
 fun CollectionHero(
     artwork: @Composable (Modifier) -> Unit,
@@ -82,25 +101,64 @@ fun CollectionHero(
     onShuffle: (List<Song>) -> Unit,
     onDownloadAll: ((List<Song>) -> Unit)? = null,
 ) {
-    Column(
-        Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(top = 4.dp, bottom = 16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
+    val bg = MaterialTheme.colorScheme.background
+    val cfg = androidx.compose.ui.platform.LocalConfiguration.current
+    // 正方形铺满宽度；很宽的屏幕上不超过屏高的 55%
+    val height = minOf(cfg.screenWidthDp.toFloat(), cfg.screenHeightDp * 0.55f).dp
+    val progress = LocalHeroProgress.current
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val statusTop = WindowInsets.statusBars.getTop(density)
+    val barBottom = statusTop + with(density) { 64.dp.toPx() }
+    val fadeRange = with(density) { 120.dp.toPx() }
+    androidx.compose.runtime.DisposableEffect(progress) { onDispose { progress?.floatValue = 1f } }
+
+    androidx.compose.foundation.layout.Box(
+        Modifier
+            .fillMaxWidth()
+            .height(height)
+            .onGloballyPositioned { c ->
+                // 页头底边离标题栏还有 120dp 时开始变实，碰到标题栏时完全实色
+                val bottom = c.positionInRoot().y + c.size.height
+                progress?.floatValue = ((barBottom + fadeRange - bottom) / fadeRange).coerceIn(0f, 1f)
+            },
     ) {
-        artwork(Modifier.size(heroArtSize()))
-        Spacer(Modifier.height(16.dp))
-        Text(
-            title,
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold,
-            maxLines = 2,
-            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        artwork(Modifier.fillMaxSize())
+        // 顶部淡淡一层底色，状态栏图标和返回键在亮封面上也看得清
+        androidx.compose.foundation.layout.Box(
+            Modifier.fillMaxWidth().height(130.dp).background(
+                androidx.compose.ui.graphics.Brush.verticalGradient(listOf(bg.copy(alpha = 0.55f), bg.copy(alpha = 0f))),
+            ),
         )
-        Spacer(Modifier.height(4.dp))
-        Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-        Spacer(Modifier.height(16.dp))
-        CollectionButtons(songs, onPlay, onShuffle, onDownloadAll)
+        // 下半部分渐变到页面底色，与歌曲列表无缝衔接
+        androidx.compose.foundation.layout.Box(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(0.62f).background(
+                androidx.compose.ui.graphics.Brush.verticalGradient(
+                    0f to bg.copy(alpha = 0f),
+                    0.45f to bg.copy(alpha = 0.78f),
+                    1f to bg,
+                ),
+            ),
+        )
+        Column(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                title,
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onBackground,
+                maxLines = 2,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+            Spacer(Modifier.height(14.dp))
+            CollectionButtons(songs, onPlay, onShuffle, onDownloadAll)
+        }
     }
+    Spacer(Modifier.height(8.dp))
 }
 
 /** 播放 / 随机播放两个等宽大按钮，可选一个下载按钮。 */

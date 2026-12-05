@@ -1,6 +1,8 @@
 package io.github.gwj0323.klang.ui
 
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.draw.drawBehind
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -281,6 +283,9 @@ fun KlangApp(
                             is Screen.Album -> top.name
                             else -> ""
                         },
+                        // 歌单类页面：封面铺满顶部，标题栏透明叠在封面上
+                        immersive = top is Screen.Playlist || top is Screen.Group || top is Screen.Local ||
+                            top == Screen.Recent || top is Screen.Songs,
                     ) { padding ->
                         when (top) {
                             is Screen.Playlist -> PlaylistContent(top.playlist, playlistLoad, player.mediaId, padding, actions, play, vm::shuffleAll, { cloud.openPlaylist(top.playlist) }, vm::download)
@@ -619,10 +624,19 @@ private fun SubScreen(
     bottomSpace: androidx.compose.ui.unit.Dp,
     /** 详情页：页头里已经有大标题，标题栏只在内容滚上去之后才淡入显示这个名字（iOS 式）。 */
     scrollTitle: String = "",
+    /** 沉浸式：内容从屏幕最顶上开始（封面铺满），标题栏透明，随页头滚走逐渐变成实色。 */
+    immersive: Boolean = false,
     content: @Composable (PaddingValues) -> Unit,
 ) {
     val bg = MaterialTheme.colorScheme.background
     val scroll = TopAppBarDefaults.pinnedScrollBehavior()
+    // 和列表滚动位置一起保存：回到一个之前滚下去的歌单时，页头不在屏幕上，标题栏要直接是实色
+    val heroProgress = rememberSaveable(saver = androidx.compose.runtime.saveable.Saver(
+        save = { it.floatValue },
+        restore = { androidx.compose.runtime.mutableFloatStateOf(it) },
+    )) { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    // 标题栏实色程度：沉浸式页由页头位置决定，普通页按是否有内容滚到标题栏下面
+    val solid: () -> Float = { if (immersive) heroProgress.floatValue else scroll.state.overlappedFraction }
     Scaffold(
         modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
         containerColor = bg,
@@ -636,16 +650,31 @@ private fun SubScreen(
                         maxLines = 1,
                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                         fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.graphicsLayer { alpha = scroll.state.overlappedFraction },
+                        modifier = Modifier.graphicsLayer { alpha = solid() },
                     )
                 },
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回") } },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        // 沉浸式页在封面上时给返回键垫一个半透明圆底，保证看得清
+                        Box(
+                            Modifier.size(40.dp).drawBehind {
+                                if (immersive) drawCircle(bg.copy(alpha = 0.45f * (1f - solid())))
+                            },
+                            contentAlignment = Alignment.Center,
+                        ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回") }
+                    }
+                },
                 actions = actions,
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = bg, scrolledContainerColor = bg),
+                colors = if (immersive) TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent, scrolledContainerColor = Color.Transparent)
+                else TopAppBarDefaults.topAppBarColors(containerColor = bg, scrolledContainerColor = bg),
                 scrollBehavior = scroll,
+                modifier = if (immersive) Modifier.drawBehind { drawRect(bg.copy(alpha = solid())) } else Modifier,
             )
         },
     ) { padding ->
-        DockScrollArea { content(PaddingValues(top = padding.calculateTopPadding(), bottom = bottomSpace)) }
+        val top = if (immersive) 0.dp else padding.calculateTopPadding()
+        androidx.compose.runtime.CompositionLocalProvider(LocalHeroProgress provides heroProgress.takeIf { immersive }) {
+            DockScrollArea { content(PaddingValues(top = top, bottom = bottomSpace)) }
+        }
     }
 }
