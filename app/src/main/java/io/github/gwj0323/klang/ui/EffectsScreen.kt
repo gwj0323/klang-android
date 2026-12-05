@@ -139,27 +139,13 @@ fun EffectsContent(vm: MainViewModel, contentPadding: PaddingValues) {
     }
 
     if (headphoneDialog) {
-        AlertDialog(
-            onDismissRequest = { headphoneDialog = false },
-            title = { Text("选择耳机") },
-            text = {
-                LazyColumn {
-                    AutoEq.profiles.forEach { p ->
-                        item(key = p.id) {
-                            Column(
-                                Modifier.fillMaxWidth().clickable {
-                                    update { it.copy(headphone = p.id, enabled = it.enabled || p.id != "bypass") }
-                                    headphoneDialog = false
-                                }.padding(vertical = 10.dp),
-                            ) {
-                                Text(p.name + if (p.id == s.headphone) "  ✓" else "", style = MaterialTheme.typography.bodyLarge)
-                                Text(p.category, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = { TextButton(onClick = { headphoneDialog = false }) { Text("关闭") } },
+        ChoiceSheet(
+            title = "选择耳机",
+            options = AutoEq.profiles.map { it.id to it.name },
+            current = s.headphone,
+            onPick = { id -> update { it.copy(headphone = id, enabled = it.enabled || id != "bypass") } },
+            onDismiss = { headphoneDialog = false },
+            subtitles = AutoEq.profiles.associate { it.id to it.category },
         )
     }
 }

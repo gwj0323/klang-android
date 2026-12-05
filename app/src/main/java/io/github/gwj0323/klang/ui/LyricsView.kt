@@ -52,17 +52,44 @@ import kotlinx.coroutines.isActive
  */
 @Composable
 fun rememberSmoothPosition(positionMs: Long, playing: Boolean, speed: Float): Long {
-    var base by remember { mutableLongStateOf(positionMs) }
-    var baseAt by remember { mutableLongStateOf(0L) }
-    var now by remember { mutableLongStateOf(0L) }
-    LaunchedEffect(positionMs) {
-        base = positionMs
-        baseAt = withFrameMillis { it }
-    }
+    val clock = remember { SmoothClock() }
+    var frameMs by remember { mutableLongStateOf(0L) }
     LaunchedEffect(playing) {
-        while (isActive && playing) withFrameMillis { now = it }
+        while (isActive && playing) withFrameMillis { frameMs = it }
     }
-    return if (playing && baseAt > 0 && now >= baseAt) base + ((now - baseAt) * speed).toLong() else positionMs
+    return clock.value(positionMs, frameMs, playing, speed)
+}
+
+/**
+ * 平滑播放时钟：每帧按播放速度前进，收到真实进度时只做小幅追赶，而且只往前走。
+ * 以前的写法在收到新进度的那一帧会用“新进度 + 旧时间戳”多算一截，下一帧又退回去；
+ * 真实进度本身也常比外推值慢几十毫秒，于是逐字高亮的边缘每 0.2 秒前后抖一下，看起来像在反复重绘。
+ */
+private class SmoothClock {
+    private var shown = 0L
+    private var lastFrame = 0L
+    private var reported = Long.MIN_VALUE
+    private var reportedAt = 0L
+
+    fun value(pos: Long, frame: Long, playing: Boolean, speed: Float): Long {
+        if (!playing || frame == 0L) {
+            shown = pos; reported = pos; reportedAt = frame; lastFrame = frame
+            return pos
+        }
+        if (pos != reported) {
+            reported = pos
+            reportedAt = frame
+        }
+        val dt = if (lastFrame == 0L) 0L else (frame - lastFrame).coerceIn(0L, 100L)
+        lastFrame = frame
+        val target = reported + ((frame - reportedAt) * speed).toLong()
+        val advanced = shown + (dt * speed).toLong()
+        shown = when {
+            kotlin.math.abs(target - advanced) > 600 -> target // 拖动进度、切歌：直接跳过去
+            else -> maxOf(shown, advanced + (target - advanced) / 8) // 小误差每帧追 1/8，且不倒退
+        }
+        return shown
+    }
 }
 
 @Composable

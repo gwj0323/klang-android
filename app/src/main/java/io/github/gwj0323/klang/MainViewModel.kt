@@ -144,7 +144,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             while (isActive) {
                 // 进度单独一个流：只有播放页订阅，其他页面不会因为进度每 0.2 秒重组一次
                 controller?.let { c -> if (c.isPlaying) _position.value = c.currentPosition.coerceAtLeast(0) }
-                delay(200)
+                delay(100)
             }
         }
     }

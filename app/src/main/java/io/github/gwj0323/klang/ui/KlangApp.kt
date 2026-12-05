@@ -139,6 +139,7 @@ fun KlangApp(
     var tab by rememberSaveable { mutableStateOf(Tab.Home) }
     val stack = remember { mutableStateListOf<Screen>() }
     var librarySearch by rememberSaveable { mutableStateOf(false) }
+    var libraryView by rememberSaveable { mutableStateOf(LibraryView.Songs) }
     var nowPlayingOpen by rememberSaveable { mutableStateOf(false) }
     var pickFor by remember { mutableStateOf<List<Song>?>(null) }
     var renaming by remember { mutableStateOf<LocalPlaylist?>(null) }
@@ -378,12 +379,17 @@ fun KlangApp(
                                 searching = librarySearch,
                                 currentMediaId = player.mediaId,
                                 playlists = playlists,
+                                cloudPlaylists = (home.neteasePlaylists as? io.github.gwj0323.klang.Load.Done)?.value.orEmpty() +
+                                    (home.qqPlaylists as? io.github.gwj0323.klang.Load.Done)?.value.orEmpty(),
+                                view = libraryView,
+                                onViewChange = { libraryView = it },
                                 contentPadding = padding,
                                 actions = actions,
                                 onPlay = play,
                                 onShuffleAll = vm::shuffleAll,
                                 onOpenGroup = { stack.add(Screen.Group(it)) },
                                 onOpenPlaylist = { stack.add(Screen.Local(it.id)) },
+                                onOpenCloudPlaylist = openPlaylist,
                                 onCreatePlaylist = { vm.createPlaylist(it) },
                                 onRequestPermission = onRequestPermission,
                                 onOpenSettings = onOpenSettings,
@@ -406,7 +412,14 @@ fun KlangApp(
                                 onOpenCloudPlaylist = openPlaylist,
                                 onOpenLocalPlaylist = { stack.add(Screen.Local(it.id)) },
                                 onRecent = { stack.add(Screen.Recent) },
-                                onLocalMusic = { tab = Tab.Library },
+                                onLocalMusic = {
+                                    libraryView = LibraryView.Songs
+                                    tab = Tab.Library
+                                },
+                                onPlaylists = {
+                                    libraryView = LibraryView.Playlists
+                                    tab = Tab.Library
+                                },
                                 onStats = { stack.add(Screen.Stats) },
                                 onEffects = { stack.add(Screen.Effects) },
                                 downloadCount = downloads.size,
@@ -500,7 +513,7 @@ fun KlangApp(
     }
 
     pickFor?.let { songs ->
-        PlaylistPickerDialog(
+        PlaylistPickerSheet(
             playlists = playlists,
             onDismiss = { pickFor = null },
             onPick = { id -> vm.addToPlaylist(id, songs) },

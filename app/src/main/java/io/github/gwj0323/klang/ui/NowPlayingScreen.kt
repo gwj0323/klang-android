@@ -396,9 +396,9 @@ fun NowPlayingScreen(
     }
     if (queueSheet) QueueSheet(vm) { queueSheet = false }
     if (commentsSheet) CommentsSheet(vm) { commentsSheet = false }
-    if (sleepDialog) SleepDialog(sleepAt, onPick = vm::setSleepTimer) { sleepDialog = false }
-    if (speedDialog) SpeedDialog(state.speed, onPick = vm::setSpeed) { speedDialog = false }
-    if (offsetDialog) OffsetDialog(offset, onNudge = vm::nudgeLyricOffset, onReset = vm::resetLyricOffset) { offsetDialog = false }
+    if (sleepDialog) SleepTimerSheet(sleepAt, onPick = vm::setSleepTimer) { sleepDialog = false }
+    if (speedDialog) SpeedSheet(state.speed, onPick = vm::setSpeed) { speedDialog = false }
+    if (offsetDialog) LyricOffsetSheet(offset, onNudge = vm::nudgeLyricOffset, onReset = vm::resetLyricOffset) { offsetDialog = false }
     if (qualityDialog) {
         val q by vm.quality.collectAsStateWithLifecycle()
         QualityAnalysisDialog(q) { qualityDialog = false }
@@ -407,10 +407,8 @@ fun NowPlayingScreen(
 
 @Composable
 private fun QualityAnalysisDialog(load: io.github.gwj0323.klang.Load<io.github.gwj0323.klang.analysis.AuthResult?>, onDismiss: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("音质分析") },
-        text = {
+    KlangSheet("音质分析", onDismiss) {
+        Box(Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
             when (load) {
                 is io.github.gwj0323.klang.Load.Done -> load.value?.let { r ->
                     Column {
@@ -437,9 +435,8 @@ private fun QualityAnalysisDialog(load: io.github.gwj0323.klang.Load<io.github.g
                     Text("分析中…", style = MaterialTheme.typography.bodySmall)
                 }
             }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("关闭") } },
-    )
+        }
+    }
 }
 
 @Composable
@@ -503,80 +500,3 @@ private fun ImmersiveSeekBar(positionMs: Long, durationMs: Long, onSeek: (Long) 
     }
 }
 
-@Composable
-private fun SleepDialog(sleepAt: Long, onPick: (Int) -> Unit, onDismiss: () -> Unit) {
-    val left = if (sleepAt > 0) ((sleepAt - android.os.SystemClock.elapsedRealtime()) / 60_000).coerceAtLeast(0) else -1
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("睡眠定时") },
-        text = {
-            Column {
-                if (left >= 0) Text("还剩约 ${left + 1} 分钟", modifier = Modifier.padding(bottom = 8.dp))
-                listOf(15, 30, 45, 60, 90).forEach { m ->
-                    Text(
-                        "$m 分钟后暂停",
-                        modifier = Modifier.fillMaxWidth().clickable { onPick(m); onDismiss() }.padding(vertical = 10.dp),
-                    )
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("关闭") } },
-        dismissButton = if (sleepAt > 0) ({ TextButton(onClick = { onPick(0); onDismiss() }) { Text("取消定时") } }) else null,
-    )
-}
-
-@Composable
-private fun SpeedDialog(speed: Float, onPick: (Float) -> Unit, onDismiss: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("播放速度（不变调）") },
-        text = {
-            Column {
-                listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f).forEach { s ->
-                    Text(
-                        "${s}×" + if (s == speed) "  ✓" else "",
-                        modifier = Modifier.fillMaxWidth().clickable { onPick(s); onDismiss() }.padding(vertical = 10.dp),
-                    )
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("关闭") } },
-    )
-}
-
-@Composable
-private fun OffsetDialog(offset: Long, onNudge: (Long) -> Unit, onReset: () -> Unit, onDismiss: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("歌词时间校准") },
-        text = {
-            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
-                Text(
-                    when {
-                        offset > 0 -> "歌词提前 ${offset / 1000.0} 秒"
-                        offset < 0 -> "歌词延后 ${-offset / 1000.0} 秒"
-                        else -> "未校准"
-                    },
-                    style = MaterialTheme.typography.titleMedium,
-                )
-                Spacer(Modifier.height(12.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(onClick = { onNudge(-500) }) { Text("延后 0.5s") }
-                    TextButton(onClick = { onNudge(500) }) { Text("提前 0.5s") }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(onClick = { onNudge(-100) }) { Text("延后 0.1s") }
-                    TextButton(onClick = { onNudge(100) }) { Text("提前 0.1s") }
-                }
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    "也可在歌词页长按对应行对齐",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("完成") } },
-        dismissButton = { TextButton(onClick = onReset) { Text("重置") } },
-    )
-}

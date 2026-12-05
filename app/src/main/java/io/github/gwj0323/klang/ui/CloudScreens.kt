@@ -395,20 +395,22 @@ fun SettingsContent(
 
     qualityDialog?.let { src ->
         val (options, current) = if (src == SongSource.NETEASE) cloud.netease.qualities to neQuality else cloud.qq.qualities to qqQuality
-        QualityDialog(options, current, onDismiss = { qualityDialog = null }) {
-            if (src == SongSource.NETEASE) settings.neteaseQuality.value = it else settings.qqQuality.value = it
-            qualityDialog = null
-        }
+        ChoiceSheet(
+            title = if (src == SongSource.NETEASE) "网易云音质" else "QQ 音乐音质",
+            options = options.map { it.key to it.label },
+            current = current,
+            onPick = { if (src == SongSource.NETEASE) settings.neteaseQuality.value = it else settings.qqQuality.value = it },
+            onDismiss = { qualityDialog = null },
+        )
     }
     if (cacheDialog) {
-        QualityDialog(
-            listOf(512, 1024, 2048, 4096, 8192).map { Quality(it.toString(), "$it MB") },
-            cacheMb.toString(),
+        ChoiceSheet(
+            title = "缓存上限",
+            options = listOf(512, 1024, 2048, 4096, 8192).map { it.toString() to if (it >= 1024) "${it / 1024} GB" else "$it MB" },
+            current = cacheMb.toString(),
+            onPick = { settings.cacheLimitMb.value = it.toInt() },
             onDismiss = { cacheDialog = false },
-        ) {
-            settings.cacheLimitMb.value = it.toInt()
-            cacheDialog = false
-        }
+        )
     }
 }
 
@@ -427,23 +429,3 @@ private fun AccountRow(index: Int, count: Int, name: String?, avatar: String?, p
     )
 }
 
-@Composable
-fun QualityDialog(options: List<Quality>, current: String, onDismiss: () -> Unit, onPick: (String) -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        confirmButton = { TextButton(onClick = onDismiss) { Text("取消") } },
-        text = {
-            Column {
-                options.forEach { q ->
-                    Row(
-                        Modifier.fillMaxWidth().clickable { onPick(q.key) }.padding(vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        RadioButton(selected = q.key == current, onClick = { onPick(q.key) })
-                        Text(q.label)
-                    }
-                }
-            }
-        },
-    )
-}

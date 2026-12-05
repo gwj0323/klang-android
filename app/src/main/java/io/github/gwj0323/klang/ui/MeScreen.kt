@@ -63,6 +63,7 @@ fun MeContent(
     onOpenLocalPlaylist: (LocalPlaylist) -> Unit,
     onRecent: () -> Unit,
     onLocalMusic: () -> Unit,
+    onPlaylists: () -> Unit,
     onStats: () -> Unit,
     onEffects: () -> Unit,
     downloadCount: Int = 0,
@@ -71,9 +72,7 @@ fun MeContent(
     val cloudLists = (neteasePlaylists as? Load.Done)?.value.orEmpty() + (qqPlaylists as? Load.Done)?.value.orEmpty()
     val likedCloud = cloudLists.firstOrNull { it.isLiked && it.source == SongSource.NETEASE } ?: cloudLists.firstOrNull { it.isLiked }
     val favorites = localPlaylists.firstOrNull { it.isFavorites }
-    val otherCloud = cloudLists.filterNot { it == likedCloud }
-    val otherLocal = localPlaylists.filterNot { it.isFavorites }
-    val playlistCount = otherCloud.size + otherLocal.size
+    val playlistCount = cloudLists.size + localPlaylists.size
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding) {
         item { ProfileHeader(neteaseAccount, qqAccount, onLogin) }
@@ -99,43 +98,28 @@ fun MeContent(
         }
 
         item { GroupHeader("资料库") }
-        item { GroupRow(0, 5, "本地音乐", icon = Icons.Default.LibraryMusic, iconColor = Color(0xFF30A46C), chevron = true, onClick = onLocalMusic) }
+        // 歌单统一放在曲库的“歌单”页，这里只留入口
+        item { GroupRow(0, 6, "本地音乐", icon = Icons.Default.LibraryMusic, iconColor = Color(0xFF30A46C), chevron = true, onClick = onLocalMusic) }
         item {
             GroupRow(
-                1, 5, "本地收藏", icon = Icons.AutoMirrored.Filled.QueueMusic, iconColor = Color(0xFFF76B15),
+                1, 6, "歌单", icon = Icons.AutoMirrored.Filled.QueueMusic, iconColor = Color(0xFFE5484D),
+                value = playlistCount.takeIf { it > 0 }?.let { "$it 个" }, chevron = true, onClick = onPlaylists,
+            )
+        }
+        item {
+            GroupRow(
+                2, 6, "本地收藏", icon = Icons.Default.Favorite, iconColor = Color(0xFFF76B15),
                 value = favorites?.songs?.size?.let { "$it 首" }, chevron = true,
             ) { favorites?.let(onOpenLocalPlaylist) }
         }
         item {
             GroupRow(
-                2, 5, "下载管理", icon = Icons.Default.Download, iconColor = Color(0xFF12A594),
+                3, 6, "下载管理", icon = Icons.Default.Download, iconColor = Color(0xFF12A594),
                 value = downloadCount.takeIf { it > 0 }?.let { "$it 首" }, chevron = true, onClick = onDownloads,
             )
         }
-        item { GroupRow(3, 5, "听歌统计", icon = Icons.Default.BarChart, iconColor = Color(0xFF8E4EC6), chevron = true, onClick = onStats) }
-        item { GroupRow(4, 5, "音效与均衡器", icon = Icons.Default.Equalizer, iconColor = Color(0xFF0090FF), chevron = true, onClick = onEffects) }
-
-        if (playlistCount > 0) {
-            item { GroupHeader("我的歌单 · $playlistCount") }
-            itemsIndexed(otherCloud, key = { _, p -> "c:${p.source.key}:${p.id}" }) { i, p ->
-                GroupRow(
-                    i, playlistCount, p.name,
-                    leading = { RemoteArtwork(p.coverUrl, RoundedCornerShape(10.dp), Modifier.size(48.dp)) },
-                    subtitle = (if (p.source == SongSource.QQ) "QQ 音乐" else "网易云") + " · ${p.trackCount} 首",
-                    chevron = true,
-                    dividerStart = 78.dp,
-                ) { onOpenCloudPlaylist(p) }
-            }
-            itemsIndexed(otherLocal, key = { _, p -> "l:${p.id}" }) { i, p ->
-                GroupRow(
-                    otherCloud.size + i, playlistCount, p.name,
-                    leading = { SongArtwork(p.songs.firstOrNull(), RoundedCornerShape(10.dp), Modifier.size(48.dp)) },
-                    subtitle = "本地歌单 · ${p.songs.size} 首",
-                    chevron = true,
-                    dividerStart = 78.dp,
-                ) { onOpenLocalPlaylist(p) }
-            }
-        }
+        item { GroupRow(4, 6, "听歌统计", icon = Icons.Default.BarChart, iconColor = Color(0xFF8E4EC6), chevron = true, onClick = onStats) }
+        item { GroupRow(5, 6, "音效与均衡器", icon = Icons.Default.Equalizer, iconColor = Color(0xFF0090FF), chevron = true, onClick = onEffects) }
         item { Spacer(Modifier.height(16.dp)) }
     }
 }

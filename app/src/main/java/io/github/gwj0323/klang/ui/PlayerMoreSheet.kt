@@ -183,17 +183,14 @@ fun PlayerMoreSheet(
                         IconButton(onClick = { page = 0 }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回") }
                         Text("音质", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                     }
+                    Spacer(Modifier.height(4.dp))
                     qualities.asReversed().forEach { q ->
-                        Item(
-                            icon = null,
-                            label = q.label,
-                            trailing = { if (q.key == currentQuality) Icon(Icons.Default.Check, "当前", tint = MaterialTheme.colorScheme.primary) },
-                        ) {
+                        OptionRow(q.label, q.key == currentQuality, onClick = {
                             vm.setQuality(song.source, q.key)
                             page = 0
-                        }
+                        })
                     }
-                    Spacer(Modifier.height(24.dp))
+                    Spacer(Modifier.height(16.dp))
                 }
             }
         }
@@ -221,15 +218,4 @@ private fun TileButton(t: Tile, modifier: Modifier) {
         Spacer(Modifier.height(6.dp))
         Text(t.label, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
-}
-
-@Composable
-private fun Item(icon: ImageVector?, label: String, trailing: (@Composable () -> Unit)? = null, onClick: () -> Unit) {
-    ListItem(
-        headlineContent = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        leadingContent = icon?.let { { Icon(it, null) } },
-        trailingContent = trailing,
-        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-        modifier = Modifier.clickable(onClick = onClick),
-    )
 }

@@ -51,10 +51,13 @@ import androidx.compose.ui.unit.dp
 import io.github.gwj0323.klang.LibraryState
 import io.github.gwj0323.klang.R
 import io.github.gwj0323.klang.data.LocalPlaylist
+import io.github.gwj0323.klang.model.CloudPlaylist
 import io.github.gwj0323.klang.model.Song
+import io.github.gwj0323.klang.model.SongSource
+import androidx.compose.ui.graphics.Color
 import java.util.Locale
 
-enum class LibraryView(val label: String) { Songs("歌曲"), Artists("歌手"), Albums("专辑"), Folders("文件夹"), Playlists("歌单") }
+enum class LibraryView(val label: String) { Songs("歌曲"), Playlists("歌单"), Artists("歌手"), Albums("专辑"), Folders("文件夹") }
 
 enum class SortMode(val label: String) { Title("标题"), Artist("歌手"), Album("专辑"), DateAdded("添加时间"), Duration("时长") }
 
@@ -68,18 +71,21 @@ fun LibraryContent(
     searching: Boolean,
     currentMediaId: String?,
     playlists: List<LocalPlaylist>,
+    cloudPlaylists: List<CloudPlaylist>,
+    view: LibraryView,
+    onViewChange: (LibraryView) -> Unit,
     contentPadding: PaddingValues,
     actions: SongActions,
     onPlay: (List<Song>, Int) -> Unit,
     onShuffleAll: (List<Song>) -> Unit,
     onOpenGroup: (SongGroup) -> Unit,
     onOpenPlaylist: (LocalPlaylist) -> Unit,
+    onOpenCloudPlaylist: (CloudPlaylist) -> Unit,
     onCreatePlaylist: (String) -> Unit,
     onRequestPermission: () -> Unit,
     onOpenSettings: () -> Unit,
     onRetry: () -> Unit,
 ) {
-    var view by rememberSaveable { mutableStateOf(LibraryView.Songs) }
     var sort by rememberSaveable { mutableStateOf(SortMode.Title) }
     var sortMenu by remember { mutableStateOf(false) }
     var createDialog by remember { mutableStateOf(false) }
@@ -89,7 +95,7 @@ fun LibraryContent(
             Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     LibraryView.entries.forEach { v ->
-                        FilterChip(selected = view == v, onClick = { view = v }, label = { Text(v.label) })
+                        FilterChip(selected = view == v, onClick = { onViewChange(v) }, label = { Text(v.label) })
                     }
                 }
                 if (view == LibraryView.Songs) Box {
@@ -109,7 +115,7 @@ fun LibraryContent(
 
         val bottom = PaddingValues(bottom = contentPadding.calculateBottomPadding())
         if (view == LibraryView.Playlists && !searching) {
-            PlaylistList(playlists, bottom, onOpenPlaylist)
+            PlaylistList(playlists, cloudPlaylists, bottom, onOpenPlaylist, onOpenCloudPlaylist)
         } else when (state) {
             is LibraryState.NeedsPermission -> CenterMessage(
                 modifier = Modifier.fillMaxSize(),
@@ -200,9 +206,37 @@ private fun GroupList(groups: List<SongGroup>, view: LibraryView, contentPadding
     }
 }
 
+/** 歌单：网易云 / QQ 音乐（创建的和收藏的）+ 本地歌单，分平台成组。 */
 @Composable
-private fun PlaylistList(playlists: List<LocalPlaylist>, contentPadding: PaddingValues, onOpen: (LocalPlaylist) -> Unit) {
+private fun PlaylistList(
+    playlists: List<LocalPlaylist>,
+    cloud: List<CloudPlaylist>,
+    contentPadding: PaddingValues,
+    onOpen: (LocalPlaylist) -> Unit,
+    onOpenCloud: (CloudPlaylist) -> Unit,
+) {
+    val netease = cloud.filter { it.source == SongSource.NETEASE }
+    val qq = cloud.filter { it.source == SongSource.QQ }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding) {
+        fun section(title: String, count: Int) {
+            item(key = "h:$title") {
+                Text(
+                    "$title · $count",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp),
+                )
+            }
+        }
+        if (netease.isNotEmpty()) {
+            section("网易云音乐", netease.size)
+            items(netease, key = { "ne:" + it.id }) { p -> CloudPlaylistRow(p) { onOpenCloud(p) } }
+        }
+        if (qq.isNotEmpty()) {
+            section("QQ 音乐", qq.size)
+            items(qq, key = { "qq:" + it.id }) { p -> CloudPlaylistRow(p) { onOpenCloud(p) } }
+        }
+        section("本地", playlists.size)
         items(playlists, key = { it.id }) { p ->
             Row(
                 Modifier.fillMaxWidth().clickable { onOpen(p) }.padding(horizontal = 16.dp, vertical = 8.dp),
@@ -218,6 +252,24 @@ private fun PlaylistList(playlists: List<LocalPlaylist>, contentPadding: Padding
                     Text("${p.songs.size} 首", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun CloudPlaylistRow(p: CloudPlaylist, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            RemoteArtwork(p.coverUrl, RoundedCornerShape(10.dp), Modifier.size(52.dp))
+            if (p.isLiked) Icon(Icons.Default.Favorite, null, tint = Color.White, modifier = Modifier.size(22.dp))
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(p.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("${p.trackCount} 首", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
