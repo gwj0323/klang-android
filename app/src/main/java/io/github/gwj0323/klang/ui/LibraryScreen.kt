@@ -217,6 +217,7 @@ private fun PlaylistList(
 ) {
     val netease = cloud.filter { it.source == SongSource.NETEASE }
     val qq = cloud.filter { it.source == SongSource.QQ }
+    val bili = cloud.filter { it.source == SongSource.BILIBILI }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding) {
         fun section(title: String, count: Int) {
             item(key = "h:$title") {
@@ -235,6 +236,10 @@ private fun PlaylistList(
         if (qq.isNotEmpty()) {
             section("QQ 音乐", qq.size)
             itemsIndexed(qq, key = { i, p -> "qq:$i:${p.id}" }) { _, p -> CloudPlaylistRow(p) { onOpenCloud(p) } }
+        }
+        if (bili.isNotEmpty()) {
+            section("哔哩哔哩", bili.size)
+            itemsIndexed(bili, key = { i, p -> "bili:$i:${p.id}" }) { _, p -> CloudPlaylistRow(p) { onOpenCloud(p) } }
         }
         section("本地", playlists.size)
         items(playlists, key = { it.id }) { p ->

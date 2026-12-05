@@ -40,12 +40,17 @@ internal object NetGuard {
 
     fun isQQ(url: String?): Boolean = hostOf(url)?.let { h -> qqHosts.any { matches(h, it) } } ?: false
 
+    private val biliHosts = listOf("bilibili.com", "hdslb.com", "bilivideo.com", "bilivideo.cn", "akamaized.net", "szbdyd.com", "biliapi.net", "biliimg.com")
+
+    fun isBili(url: String?): Boolean = hostOf(url)?.let { h -> biliHosts.any { matches(h, it) } } ?: false
+
     private fun matches(host: String, domain: String) = host == domain || host.endsWith(".$domain")
+
+    /** 宽松取主机名：B 站 CDN 地址的查询串里常有 java.net.URI 不认的字符，用正则只看开头。 */
+    private val hostRx = Regex("^https?://(?:[^@/?#]*@)?([^/:?#]+)", RegexOption.IGNORE_CASE)
 
     private fun hostOf(url: String?): String? {
         if (url.isNullOrEmpty()) return null
-        return runCatching { java.net.URI(url) }.getOrNull()
-            ?.takeIf { it.scheme == "https" || it.scheme == "http" }
-            ?.host?.lowercase()
+        return hostRx.find(url)?.groupValues?.get(1)?.lowercase()
     }
 }

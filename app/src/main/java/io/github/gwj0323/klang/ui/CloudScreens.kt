@@ -110,7 +110,11 @@ fun PlaylistContent(
                 CollectionHero(
                     artwork = { RemoteArtwork(hiResCover(playlist.coverUrl), androidx.compose.ui.graphics.RectangleShape, it) },
                     title = playlist.name,
-                    subtitle = (if (playlist.source == SongSource.NETEASE) "网易云音乐" else "QQ 音乐") + " · ${load.value.size} 首",
+                    subtitle = when (playlist.source) {
+                        SongSource.NETEASE -> "网易云音乐"
+                        SongSource.BILIBILI -> "哔哩哔哩"
+                        else -> "QQ 音乐"
+                    } + " · ${load.value.size} 首",
                     songs = load.value,
                     onPlay = onPlay,
                     onShuffle = onShuffle,
@@ -173,6 +177,7 @@ fun LoginContent(cloud: CloudViewModel, source: SongSource, contentPadding: Padd
         Spacer(Modifier.height(20.dp))
         val hint = when (source) {
             SongSource.NETEASE -> "打开网易云音乐 App 扫码登录"
+            SongSource.BILIBILI -> "打开哔哩哔哩 App 扫码登录"
             else -> if (mode == "qq") "用手机 QQ 扫码登录" else "用微信扫码登录"
         }
         val status = when (qr?.state) {

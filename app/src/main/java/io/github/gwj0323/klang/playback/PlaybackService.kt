@@ -431,6 +431,7 @@ class PlaybackService : MediaLibraryService() {
             song.artistId?.let { graph.netease.artistTopSongs(it) }.orEmpty()
         }
         SongSource.QQ -> song.artistId?.let { graph.qq.artistTopSongs(it) }.orEmpty()
+        SongSource.BILIBILI -> graph.bili.related(song.id)
         SongSource.LOCAL -> emptyList()
     }
 
@@ -630,6 +631,7 @@ class PlaybackService : MediaLibraryService() {
         when (song.source) {
             SongSource.NETEASE -> b.setCustomCacheKey("${song.key}@${graph.settings.neteaseQuality.value}")
             SongSource.QQ -> b.setCustomCacheKey("${song.key}@${graph.settings.qqQuality.value}")
+            SongSource.BILIBILI -> b.setCustomCacheKey("${song.key}@${graph.settings.biliQuality.value}")
             SongSource.LOCAL -> Unit
         }
         return b.build()

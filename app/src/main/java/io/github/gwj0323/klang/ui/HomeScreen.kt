@@ -67,6 +67,7 @@ fun HomeContent(
     recent: List<Song>,
     neteaseLoggedIn: Boolean,
     qqLoggedIn: Boolean,
+    biliLoggedIn: Boolean = false,
     contentPadding: PaddingValues,
     onPlay: (List<Song>, Int) -> Unit,
     onOpenSongs: (title: String, songs: List<Song>) -> Unit,
@@ -163,6 +164,32 @@ fun HomeContent(
             }
             else -> Unit
         }
+
+        // B 站音乐区热门（翻唱、现场、原创），同样三行横向网格
+        when (val r = home.biliHot) {
+            is Load.Done -> if (r.value.isNotEmpty()) {
+                val songs = r.value
+                item(key = "bili-title", contentType = "title") { SectionTitle("B站音乐热门", action = "全部播放" to { onPlay(songs, 0) }) }
+                item(key = "bili", contentType = "grid") {
+                    LazyHorizontalGrid(
+                        rows = GridCells.Fixed(3),
+                        modifier = Modifier.fillMaxWidth().height(192.dp),
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        gridItemsIndexed(songs, key = { i, s -> "$i:${s.key}" }) { i, s -> CompactSongCell(s) { onPlay(songs, i) } }
+                    }
+                }
+            }
+            Load.Loading -> {
+                item(key = "bili-title", contentType = "title") { SectionTitle("B站音乐热门") }
+                item(key = "bili-skel", contentType = "skel") { SkeletonRow(width = 300, height = 180) }
+            }
+            else -> Unit
+        }
+
+        // 登录 B 站后：收藏夹和稍后再看
+        if (biliLoggedIn) playlistShelf("bili-fav", "B站收藏夹", home.biliPlaylists, onOpenPlaylist)
 
         playlistShelf("hot", "热门歌单", home.hotPlaylists, onOpenPlaylist)
 
@@ -375,7 +402,11 @@ fun PlaylistRow(p: CloudPlaylist, onClick: () -> Unit) {
         Column(Modifier.weight(1f)) {
             Text(p.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
-                (if (p.source == SongSource.QQ) "QQ 音乐" else "网易云") + " · ${p.trackCount} 首",
+                when (p.source) {
+                    SongSource.QQ -> "QQ 音乐"
+                    SongSource.BILIBILI -> "B站"
+                    else -> "网易云"
+                } + " · ${p.trackCount} 首",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

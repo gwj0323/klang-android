@@ -146,9 +146,11 @@ class DownloadStore(private val context: Context, private val graph: AppGraph) {
     val totalBytes: Long get() = _items.value.sumOf { it.sizeBytes }
 
     private suspend fun download(song: Song) {
-        val quality = if (song.source == io.github.gwj0323.klang.model.SongSource.QQ) graph.settings.qqQuality.value else graph.settings.neteaseQuality.value
+        val quality = graph.qualityFor(song.source)
         val (url, headers) = graph.streamResolver.resolveForDownload(song.playUri)
-        val ext = url.substringBefore('?').substringAfterLast('.', "mp3").lowercase().takeIf { it.length in 2..4 } ?: "mp3"
+        // B 站音频是 .m4s（MP4 容器的音频轨），存成 .m4a 方便其他播放器识别
+        val ext = url.substringBefore('?').substringAfterLast('.', "mp3").lowercase().takeIf { it.length in 2..4 }
+            ?.let { if (it == "m4s") "m4a" else it } ?: "mp3"
         val name = (song.artist.ifEmpty { "未知歌手" } + " - " + song.title).replace(Regex("[\\\\/:*?\"<>|]"), "_").take(80)
         val target = File(dir, "$name [${song.source.key}-${song.id}].$ext")
         val tmp = File(dir, target.name + ".part")

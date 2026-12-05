@@ -132,6 +132,7 @@ fun KlangApp(
     val home by cloud.home.collectAsStateWithLifecycle()
     val neAcc by cloud.neteaseAccount.collectAsStateWithLifecycle()
     val qqAcc by cloud.qqAccount.collectAsStateWithLifecycle()
+    val biliAcc by cloud.biliAccount.collectAsStateWithLifecycle()
     val playlistLoad by cloud.playlist.collectAsStateWithLifecycle()
     val playlists by vm.playlists.collectAsStateWithLifecycle()
     val favoriteKeys by vm.favoriteKeys.collectAsStateWithLifecycle()
@@ -286,7 +287,11 @@ fun KlangApp(
                             // 歌单 / 专辑等详情页：名字在页头大字显示，标题栏不再重复
                             is Screen.Playlist, is Screen.Group, is Screen.Local, Screen.Recent, is Screen.Songs,
                             is Screen.Artist, is Screen.Album -> ""
-                            is Screen.Login -> if (top.source == SongSource.NETEASE) "登录网易云音乐" else "登录 QQ 音乐"
+                            is Screen.Login -> when (top.source) {
+                                SongSource.NETEASE -> "登录网易云音乐"
+                                SongSource.BILIBILI -> "登录哔哩哔哩"
+                                else -> "登录 QQ 音乐"
+                            }
                             Screen.Settings -> "设置"
                             is Screen.SettingsSub -> top.page.title
                             Screen.Stats -> "听歌统计"
@@ -416,6 +421,7 @@ fun KlangApp(
                                     recent = recent,
                                     neteaseLoggedIn = neAcc != null,
                                     qqLoggedIn = qqAcc != null,
+                                    biliLoggedIn = biliAcc != null,
                                     contentPadding = padding,
                                     onPlay = play,
                                     onOpenSongs = { title, songs -> stack.add(Screen.Songs(title, songs)) },
@@ -431,7 +437,8 @@ fun KlangApp(
                                 currentMediaId = player.mediaId,
                                 playlists = playlists,
                                 cloudPlaylists = (home.neteasePlaylists as? io.github.gwj0323.klang.Load.Done)?.value.orEmpty() +
-                                    (home.qqPlaylists as? io.github.gwj0323.klang.Load.Done)?.value.orEmpty(),
+                                    (home.qqPlaylists as? io.github.gwj0323.klang.Load.Done)?.value.orEmpty() +
+                                    (home.biliPlaylists as? io.github.gwj0323.klang.Load.Done)?.value.orEmpty(),
                                 view = libraryView,
                                 onViewChange = { libraryView = it },
                                 contentPadding = padding,
@@ -455,8 +462,10 @@ fun KlangApp(
                             Tab.Me -> MeContent(
                                 neteaseAccount = neAcc,
                                 qqAccount = qqAcc,
+                                biliAccount = biliAcc,
                                 neteasePlaylists = home.neteasePlaylists,
                                 qqPlaylists = home.qqPlaylists,
+                                biliPlaylists = home.biliPlaylists,
                                 localPlaylists = playlists,
                                 contentPadding = padding,
                                 onLogin = openLogin,

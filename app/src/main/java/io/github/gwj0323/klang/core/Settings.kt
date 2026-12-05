@@ -38,6 +38,11 @@ class Settings(context: Context) {
 
     val qqNickname = string("qq_nick", "")
 
+    /** B 站首选音质：standard / higher / lossless / dolby。 */
+    val biliQuality = string("bili_quality", "lossless")
+    val biliNickname = string("bili_nick", "")
+    val biliAvatar = string("bili_avatar", "")
+
     /** 通知栏 / 锁屏 / 车载蓝牙的标题显示当前歌词（类似“状态栏歌词”）。 */
     val lyricsInNotification = bool("lyrics_in_notification", false)
 

@@ -264,6 +264,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 when (song.source) {
                     SongSource.NETEASE -> g.netease.similarSongs(song.id).ifEmpty { song.artistId?.let { g.netease.artistTopSongs(it) }.orEmpty() }
                     SongSource.QQ -> song.artistId?.let { g.qq.artistTopSongs(it) }.orEmpty()
+                    SongSource.BILIBILI -> g.bili.related(song.id)
                     SongSource.LOCAL -> emptyList()
                 }
             }.getOrDefault(emptyList())
@@ -565,6 +566,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun qualitiesFor(source: SongSource): List<io.github.gwj0323.klang.cloud.Quality> = when (source) {
         SongSource.NETEASE -> g.netease.qualities
         SongSource.QQ -> g.qq.qualities
+        SongSource.BILIBILI -> g.bili.qualities
         SongSource.LOCAL -> emptyList()
     }
 
@@ -573,6 +575,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         when (source) {
             SongSource.NETEASE -> settings.neteaseQuality.value = key
             SongSource.QQ -> settings.qqQuality.value = key
+            SongSource.BILIBILI -> settings.biliQuality.value = key
             SongSource.LOCAL -> return
         }
         g.streamResolver.invalidate()

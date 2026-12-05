@@ -104,11 +104,16 @@ fun PlayerMoreSheet(
     val showRoma by vm.settings.showRoma.flow.collectAsStateWithLifecycle()
     val neQuality by vm.settings.neteaseQuality.flow.collectAsStateWithLifecycle()
     val qqQuality by vm.settings.qqQuality.flow.collectAsStateWithLifecycle()
+    val biliQuality by vm.settings.biliQuality.flow.collectAsStateWithLifecycle()
     var page by remember { mutableStateOf(0) }
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     val qualities = vm.qualitiesFor(song.source)
-    val currentQuality = if (song.source == SongSource.QQ) qqQuality else neQuality
+    val currentQuality = when (song.source) {
+        SongSource.QQ -> qqQuality
+        SongSource.BILIBILI -> biliQuality
+        else -> neQuality
+    }
     val qualityLabel = qualities.firstOrNull { it.key == currentQuality }?.label ?: currentQuality
 
     fun run(action: () -> Unit) {

@@ -10,7 +10,8 @@ import androidx.media3.common.MediaMetadata
 enum class SongSource(val key: String) {
     LOCAL("local"),
     NETEASE("netease"),
-    QQ("qq");
+    QQ("qq"),
+    BILIBILI("bili");
 
     companion object {
         fun of(key: String?): SongSource? = entries.firstOrNull { it.key == key }
@@ -81,6 +82,7 @@ data class Song(
             SongSource.LOCAL -> localUri!!
             SongSource.QQ -> ("klang://qq/$id" + (mediaMid?.let { "?mm=$it" } ?: "")).toUri()
             SongSource.NETEASE -> "klang://netease/$id".toUri()
+            SongSource.BILIBILI -> "klang://bili/$id".toUri()
         }
 
     /** 通知栏 / 锁屏用的封面。 */

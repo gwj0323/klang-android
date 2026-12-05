@@ -52,6 +52,10 @@ data class HomeState(
     val hotPlaylists: Load<List<CloudPlaylist>> = Load.Idle,
     /** 新歌速递。 */
     val newSongs: Load<List<Song>> = Load.Idle,
+    /** B 站音乐区热门（不用登录）。 */
+    val biliHot: Load<List<Song>> = Load.Idle,
+    /** B 站收藏夹 + 稍后再看。 */
+    val biliPlaylists: Load<List<CloudPlaylist>> = Load.Idle,
 )
 
 /** 搜索结果分类。 */
@@ -73,8 +77,11 @@ class CloudViewModel(app: Application) : AndroidViewModel(app) {
     val netease = g.netease
     val qq = g.qq
 
+    val bili = g.bili
+
     val neteaseAccount = netease.account
     val qqAccount = qq.account
+    val biliAccount = bili.account
 
     // 必须在 init 之前初始化：init 里会立即（同步）开始加载首页，用到这个缓存
     private val cache = g.listCache
@@ -85,11 +92,27 @@ class CloudViewModel(app: Application) : AndroidViewModel(app) {
     init {
         viewModelScope.launch { neteaseAccount.collectLatest { loadNeteaseHome() } }
         viewModelScope.launch { qqAccount.collectLatest { loadQqHome() } }
+        viewModelScope.launch { biliAccount.collectLatest { loadBiliHome() } }
     }
 
     fun refreshHome() {
         loadNeteaseHome()
         loadQqHome()
+        loadBiliHome()
+    }
+
+    private fun loadBiliHome() {
+        val d = today()
+        refreshInto({ cache.songs("bili_hot_$d") }, { bili.musicHot() }, { cache.saveSongs("bili_hot_$d", it) }) { r ->
+            _home.update { it.copy(biliHot = r) }
+        }
+        if (!bili.isLoggedIn) {
+            _home.update { it.copy(biliPlaylists = Load.Idle) }
+            return
+        }
+        refreshInto({ cache.playlists("bili_playlists") }, { bili.userPlaylists() }, { cache.savePlaylists("bili_playlists", it) }) { r ->
+            _home.update { it.copy(biliPlaylists = r) }
+        }
     }
 
     private fun today() = java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.ROOT).format(java.util.Date())
@@ -178,6 +201,7 @@ class CloudViewModel(app: Application) : AndroidViewModel(app) {
                 when (p.source) {
                     SongSource.NETEASE -> netease.playlistTracks(p.id)
                     SongSource.QQ -> qq.playlistTracks(p.id)
+                    SongSource.BILIBILI -> bili.playlistTracks(p.id)
                     SongSource.LOCAL -> emptyList()
                 }
             }
@@ -209,6 +233,7 @@ class CloudViewModel(app: Application) : AndroidViewModel(app) {
                 when (source) {
                     SongSource.NETEASE -> netease.artistPage(id)
                     SongSource.QQ -> qq.artistPage(id)
+                    SongSource.BILIBILI -> bili.artistPage(id)
                     SongSource.LOCAL -> error("本地歌曲没有歌手页")
                 }
             }
@@ -225,6 +250,7 @@ class CloudViewModel(app: Application) : AndroidViewModel(app) {
                 when (source) {
                     SongSource.NETEASE -> netease.albumPage(id)
                     SongSource.QQ -> qq.albumPage(id)
+                    SongSource.BILIBILI -> bili.albumPage(id)
                     SongSource.LOCAL -> error("本地歌曲没有专辑页")
                 }
             }
@@ -238,6 +264,7 @@ class CloudViewModel(app: Application) : AndroidViewModel(app) {
         when (source) {
             SongSource.NETEASE -> netease.searchArtists(first, 5)
             SongSource.QQ -> qq.searchArtists(first, 5)
+            SongSource.BILIBILI -> bili.searchUsers(first, 5)
             SongSource.LOCAL -> emptyList()
         }.let { list -> list.firstOrNull { it.name.equals(first, true) } ?: list.firstOrNull() }?.id
     }.getOrNull()
@@ -297,6 +324,8 @@ class CloudViewModel(app: Application) : AndroidViewModel(app) {
         _searchSource.value = s
         // 本地只有歌曲
         if (s == SongSource.LOCAL) _searchTab.value = SearchTab.Songs
+        // B 站只有视频和 UP 主
+        if (s == SongSource.BILIBILI && _searchTab.value != SearchTab.Artists) _searchTab.value = SearchTab.Songs
         loadHot()
         if (_submitted.value.isNotBlank()) runSearch(_searchTab.value, force = true)
     }
@@ -334,6 +363,7 @@ class CloudViewModel(app: Application) : AndroidViewModel(app) {
                         when (src) {
                             SongSource.NETEASE -> netease.search(q)
                             SongSource.QQ -> qq.search(q)
+                            SongSource.BILIBILI -> bili.search(q)
                             SongSource.LOCAL -> g.localLibrary.queryTracks().filter {
                                 it.title.contains(q, true) || it.artist.contains(q, true) || it.album.contains(q, true)
                             }
@@ -342,18 +372,33 @@ class CloudViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 SearchTab.Artists -> {
                     _artistResults.value = Load.Loading
-                    _artistResults.value = load { if (src == SongSource.QQ) qq.searchArtists(q) else netease.searchArtists(q) }
+                    _artistResults.value = load {
+                        when (src) {
+                            SongSource.QQ -> qq.searchArtists(q)
+                            SongSource.BILIBILI -> bili.searchUsers(q)
+                            else -> netease.searchArtists(q)
+                        }
+                    }
                 }
                 SearchTab.Albums -> {
                     _albumResults.value = Load.Loading
                     _albumResults.value = load {
-                        if (src == SongSource.QQ) qq.searchAlbums(q)
-                        else netease.search(q, 60).albumsFromSongs()
+                        when (src) {
+                            SongSource.QQ -> qq.searchAlbums(q)
+                            SongSource.BILIBILI -> emptyList()
+                            else -> netease.search(q, 60).albumsFromSongs()
+                        }
                     }
                 }
                 SearchTab.Playlists -> {
                     _playlistResults.value = Load.Loading
-                    _playlistResults.value = load { if (src == SongSource.QQ) qq.searchPlaylists(q) else netease.searchPlaylists(q) }
+                    _playlistResults.value = load {
+                        when (src) {
+                            SongSource.QQ -> qq.searchPlaylists(q)
+                            SongSource.BILIBILI -> emptyList()
+                            else -> netease.searchPlaylists(q)
+                        }
+                    }
                 }
             }
         }
@@ -377,7 +422,13 @@ class CloudViewModel(app: Application) : AndroidViewModel(app) {
         }
         _hot.value = Load.Loading
         viewModelScope.launch {
-            _hot.value = load { (if (src == SongSource.QQ) qq.hotSearches() else netease.hotSearches()).take(20) }
+            _hot.value = load {
+                when (src) {
+                    SongSource.QQ -> qq.hotSearches()
+                    SongSource.BILIBILI -> bili.hotSearches()
+                    else -> netease.hotSearches()
+                }.take(20)
+            }
         }
     }
     private var hotFor: SongSource? = null
@@ -422,7 +473,11 @@ class CloudViewModel(app: Application) : AndroidViewModel(app) {
         _qr.value = QrUi(source, mode)
         qrJob = viewModelScope.launch {
             val code: QrCode? = runCatching {
-                if (source == SongSource.NETEASE) netease.createQr() else qq.createQr(mode)
+                when (source) {
+                    SongSource.NETEASE -> netease.createQr()
+                    SongSource.BILIBILI -> bili.createQr()
+                    else -> qq.createQr(mode)
+                }
             }.getOrNull()
             if (code == null) {
                 _qr.value = QrUi(source, mode, state = QrState.Error, message = "获取二维码失败，请检查网络", loading = false)
@@ -435,7 +490,11 @@ class CloudViewModel(app: Application) : AndroidViewModel(app) {
             while (isActive) {
                 // 微信是长轮询（服务端会挂起），其余每 2 秒查一次
                 if (!(source == SongSource.QQ && mode == "wx")) delay(2000)
-                val r = if (source == SongSource.NETEASE) netease.pollQr(code.key) else qq.pollQr(code.key)
+                val r = when (source) {
+                    SongSource.NETEASE -> netease.pollQr(code.key)
+                    SongSource.BILIBILI -> bili.pollQr(code.key)
+                    else -> qq.pollQr(code.key)
+                }
                 _qr.update { it?.copy(state = r.state, message = r.message) }
                 if (r.state == QrState.Success || r.state == QrState.Expired || r.state == QrState.Error) break
             }
@@ -453,6 +512,7 @@ class CloudViewModel(app: Application) : AndroidViewModel(app) {
         when (source) {
             SongSource.NETEASE -> netease.logout()
             SongSource.QQ -> qq.logout()
+            SongSource.BILIBILI -> bili.logout()
             SongSource.LOCAL -> Unit
         }
         viewModelScope.launch { cache.clear(source) }

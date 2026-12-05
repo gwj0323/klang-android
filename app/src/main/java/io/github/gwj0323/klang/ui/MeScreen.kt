@@ -46,6 +46,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.gwj0323.klang.Load
+import io.github.gwj0323.klang.cloud.bili.BiliAccount
 import io.github.gwj0323.klang.cloud.netease.NeteaseAccount
 import io.github.gwj0323.klang.cloud.qq.QQAccount
 import io.github.gwj0323.klang.data.LocalPlaylist
@@ -62,6 +63,8 @@ fun MeContent(
     qqAccount: QQAccount?,
     neteasePlaylists: Load<List<CloudPlaylist>>,
     qqPlaylists: Load<List<CloudPlaylist>>,
+    biliAccount: BiliAccount? = null,
+    biliPlaylists: Load<List<CloudPlaylist>> = Load.Idle,
     localPlaylists: List<LocalPlaylist>,
     contentPadding: PaddingValues,
     onLogin: (SongSource) -> Unit,
@@ -75,13 +78,14 @@ fun MeContent(
     downloadCount: Int = 0,
     onDownloads: () -> Unit = {},
 ) {
-    val cloudLists = (neteasePlaylists as? Load.Done)?.value.orEmpty() + (qqPlaylists as? Load.Done)?.value.orEmpty()
+    val cloudLists = (neteasePlaylists as? Load.Done)?.value.orEmpty() + (qqPlaylists as? Load.Done)?.value.orEmpty() +
+        (biliPlaylists as? Load.Done)?.value.orEmpty()
     val likedCloud = cloudLists.firstOrNull { it.isLiked && it.source == SongSource.NETEASE } ?: cloudLists.firstOrNull { it.isLiked }
     val favorites = localPlaylists.firstOrNull { it.isFavorites }
     val playlistCount = cloudLists.size + localPlaylists.size
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding) {
-        item { ProfileHeader(neteaseAccount, qqAccount, onLogin) }
+        item { ProfileHeader(neteaseAccount, qqAccount, biliAccount, onLogin) }
 
         item {
             Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -157,7 +161,7 @@ private fun HeroTile(
 }
 
 @Composable
-private fun ProfileHeader(ne: NeteaseAccount?, qq: QQAccount?, onLogin: (SongSource) -> Unit) {
+private fun ProfileHeader(ne: NeteaseAccount?, qq: QQAccount?, bili: BiliAccount?, onLogin: (SongSource) -> Unit) {
     val scheme = MaterialTheme.colorScheme
     Column(
         Modifier
@@ -169,11 +173,11 @@ private fun ProfileHeader(ne: NeteaseAccount?, qq: QQAccount?, onLogin: (SongSou
             .padding(20.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            RemoteArtwork(ne?.avatarUrl, CircleShape, Modifier.size(64.dp))
+            RemoteArtwork(ne?.avatarUrl ?: bili?.avatarUrl, CircleShape, Modifier.size(64.dp))
             Spacer(Modifier.width(16.dp))
             Column(Modifier.weight(1f)) {
                 Text(
-                    ne?.nickname ?: qq?.nickname ?: "未登录",
+                    ne?.nickname ?: qq?.nickname ?: bili?.nickname ?: "未登录",
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                     color = scheme.onPrimaryContainer,
@@ -181,16 +185,17 @@ private fun ProfileHeader(ne: NeteaseAccount?, qq: QQAccount?, onLogin: (SongSou
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    if (ne == null && qq == null) "登录后同步歌单" else "已连接的音乐平台",
+                    if (ne == null && qq == null && bili == null) "登录后同步歌单" else "已连接的音乐平台",
                     style = MaterialTheme.typography.bodyMedium,
                     color = scheme.onPrimaryContainer.copy(alpha = 0.75f),
                 )
             }
         }
         Spacer(Modifier.height(16.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            ServicePill("网易云音乐", connected = ne != null, Modifier.weight(1f)) { onLogin(SongSource.NETEASE) }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ServicePill("网易云", connected = ne != null, Modifier.weight(1f)) { onLogin(SongSource.NETEASE) }
             ServicePill("QQ 音乐", connected = qq != null, Modifier.weight(1f)) { onLogin(SongSource.QQ) }
+            ServicePill("B站", connected = bili != null, Modifier.weight(1f)) { onLogin(SongSource.BILIBILI) }
         }
     }
 }

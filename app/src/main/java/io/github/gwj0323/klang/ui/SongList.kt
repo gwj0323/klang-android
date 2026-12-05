@@ -198,8 +198,14 @@ fun SongActionSheet(song: Song, actions: SongActions, onDismiss: () -> Unit) {
                 if (actions.isDownloaded(song)) item(Icons.Default.DownloadDone, "已下载") {}
                 else item(Icons.Default.Download, "下载") { f(song) }
             }
-            if (song.artist.isNotBlank()) actions.onArtist?.let { f -> item(Icons.Default.Person, "歌手：${song.artist}") { f(song) } }
-            if (song.cloudAlbumId != null && song.album.isNotBlank()) actions.onAlbum?.let { f -> item(Icons.Default.Album, "专辑：${song.album}") { f(song) } }
+            if (song.source == SongSource.BILIBILI) {
+                // B 站：歌手名是从标题里认出来的，点进去其实是投稿的 UP 主；“专辑”是这个视频的全部分 P
+                actions.onArtist?.let { f -> item(Icons.Default.Person, "UP 主主页") { f(song) } }
+                if (song.cloudAlbumId != null) actions.onAlbum?.let { f -> item(Icons.Default.Album, "这个视频的全部分 P") { f(song) } }
+            } else {
+                if (song.artist.isNotBlank()) actions.onArtist?.let { f -> item(Icons.Default.Person, "歌手：${song.artist}") { f(song) } }
+                if (song.cloudAlbumId != null && song.album.isNotBlank()) actions.onAlbum?.let { f -> item(Icons.Default.Album, "专辑：${song.album}") { f(song) } }
+            }
         }
         actions.onRemove?.let { remove -> item(Icons.Default.Delete, "从歌单移除") { remove(song) } }
         Spacer(Modifier.height(24.dp))
@@ -226,6 +232,7 @@ fun SourceBadge(source: SongSource) {
     val label = when (source) {
         SongSource.NETEASE -> "网易云"
         SongSource.QQ -> "QQ"
+        SongSource.BILIBILI -> "B站"
         SongSource.LOCAL -> return
     }
     Text(

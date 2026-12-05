@@ -43,6 +43,8 @@ class LyricsRepository(context: Context, private val graph: AppGraph) {
                 SongSource.NETEASE -> graph.netease.lyrics(song.id)
                 SongSource.QQ -> graph.qq.lyrics(song.id)
                 SongSource.LOCAL -> fetchForLocal(song)
+                // B 站没有歌词：用标题里解析出的歌名 + 歌手去网易云匹配，再退到 LRCLIB
+                SongSource.BILIBILI -> fetchForLocal(song.copy(album = ""))
             }
         } catch (e: IOException) {
             return@withContext null

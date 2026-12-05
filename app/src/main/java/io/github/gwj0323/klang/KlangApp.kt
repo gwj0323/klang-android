@@ -43,6 +43,14 @@ class AppGraph(context: Context) {
     val secure = SecureStore(context)
     val netease = NeteaseApi(http, secure, settings)
     val qq = QQMusicApi(http, secure, settings)
+    val bili = io.github.gwj0323.klang.cloud.bili.BiliApi(http, secure, settings)
+
+    /** 某个来源当前的首选音质。 */
+    fun qualityFor(source: io.github.gwj0323.klang.model.SongSource): String = when (source) {
+        io.github.gwj0323.klang.model.SongSource.QQ -> settings.qqQuality.value
+        io.github.gwj0323.klang.model.SongSource.BILIBILI -> settings.biliQuality.value
+        else -> settings.neteaseQuality.value
+    }
     val localLibrary = LocalLibrary(context)
     val playlists = PlaylistStore(context, appScope)
     val sleepTimer = io.github.gwj0323.klang.playback.SleepTimer(appScope)
@@ -89,6 +97,7 @@ class KlangApp : Application(), SingletonImageLoader.Factory {
         // 启动后静默校验两个账号（网络失败保留登录态）
         graph.appScope.launch { runCatching { graph.netease.verifyLogin() } }
         graph.appScope.launch { runCatching { graph.qq.verifyLogin() } }
+        graph.appScope.launch { runCatching { graph.bili.verifyLogin() } }
     }
 
     override fun newImageLoader(context: PlatformContext): ImageLoader =

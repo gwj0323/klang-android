@@ -81,7 +81,7 @@ import kotlinx.coroutines.launch
 
 /** 设置的分类（首页是分类列表，点进去是各自的二级页）。 */
 enum class SettingsPage(val title: String, val subtitle: String, val icon: ImageVector, val color: Color) {
-    ACCOUNT("多平台账号", "网易云音乐、QQ 音乐", Icons.Outlined.Person, Color(0xFFE5484D)),
+    ACCOUNT("多平台账号", "网易云音乐、QQ 音乐、哔哩哔哩", Icons.Outlined.Person, Color(0xFFE5484D)),
     PLAYBACK("播放", "续播、淡入淡出、耳机与音频焦点", Icons.Outlined.PlayCircle, Color(0xFF3E63DD)),
     AUDIO("音质与音频输出", "默认音质、USB 独占、音效", Icons.Outlined.GraphicEq, Color(0xFF30A46C)),
     STORAGE("下载与存储", "下载管理、占用分布与清理", Icons.Outlined.Storage, Color(0xFFF76B15)),
@@ -127,13 +127,14 @@ private fun LazyListScope.settingsHome(cloud: CloudViewModel, onOpenPage: (Setti
     item {
         val ne by cloud.neteaseAccount.collectAsStateWithLifecycle()
         val qq by cloud.qqAccount.collectAsStateWithLifecycle()
+        val bili by cloud.biliAccount.collectAsStateWithLifecycle()
         // 顶部账号卡片：已登录显示头像和昵称，点进账号页
-        val name = ne?.nickname ?: qq?.nickname
+        val name = ne?.nickname ?: qq?.nickname ?: bili?.nickname
         Spacer(Modifier.height(8.dp))
         GroupRow(
             0, 1, name ?: "未登录",
-            leading = { RemoteArtwork(ne?.avatarUrl, CircleShape, Modifier.size(52.dp)) },
-            subtitle = listOfNotNull(ne?.let { "网易云音乐" }, qq?.let { "QQ 音乐" }).joinToString(" · ").ifEmpty { "登录后可同步歌单、喜欢和每日推荐" },
+            leading = { RemoteArtwork(ne?.avatarUrl ?: bili?.avatarUrl, CircleShape, Modifier.size(52.dp)) },
+            subtitle = listOfNotNull(ne?.let { "网易云音乐" }, qq?.let { "QQ 音乐" }, bili?.let { "哔哩哔哩" }).joinToString(" · ").ifEmpty { "登录后可同步歌单、喜欢和每日推荐" },
             dividerStart = 82.dp,
             chevron = true,
         ) { onOpenPage(SettingsPage.ACCOUNT) }
@@ -145,7 +146,7 @@ private fun LazyListScope.settingsHome(cloud: CloudViewModel, onOpenPage: (Setti
             GroupRow(i, pages.size, p.title, icon = p.icon, iconColor = p.color, subtitle = p.subtitle, chevron = true) { onOpenPage(p) }
         }
     }
-    item { GroupFooter("第三方客户端，与网易云音乐、QQ 音乐无关") }
+    item { GroupFooter("第三方客户端，与网易云音乐、QQ 音乐、哔哩哔哩无关") }
 }
 
 // ---------------- 各分类 ----------------
@@ -154,10 +155,12 @@ private fun LazyListScope.settingsHome(cloud: CloudViewModel, onOpenPage: (Setti
 private fun AccountPage(cloud: CloudViewModel, onLogin: (SongSource) -> Unit) {
     val ne by cloud.neteaseAccount.collectAsStateWithLifecycle()
     val qq by cloud.qqAccount.collectAsStateWithLifecycle()
+    val bili by cloud.biliAccount.collectAsStateWithLifecycle()
     Column {
         GroupHeader("音乐平台")
-        AccountRow(0, 2, ne?.nickname, ne?.avatarUrl, "网易云音乐", { onLogin(SongSource.NETEASE) }) { cloud.logout(SongSource.NETEASE) }
-        AccountRow(1, 2, qq?.nickname, null, "QQ 音乐", { onLogin(SongSource.QQ) }) { cloud.logout(SongSource.QQ) }
+        AccountRow(0, 3, ne?.nickname, ne?.avatarUrl, "网易云音乐", { onLogin(SongSource.NETEASE) }) { cloud.logout(SongSource.NETEASE) }
+        AccountRow(1, 3, qq?.nickname, null, "QQ 音乐", { onLogin(SongSource.QQ) }) { cloud.logout(SongSource.QQ) }
+        AccountRow(2, 3, bili?.nickname, bili?.avatarUrl, "哔哩哔哩", { onLogin(SongSource.BILIBILI) }) { cloud.logout(SongSource.BILIBILI) }
         GroupFooter("登录信息只保存在本机（加密存储），不会上传到任何第三方")
     }
 }
@@ -186,20 +189,25 @@ private fun PlaybackPage(settings: Settings) {
 private fun AudioPage(cloud: CloudViewModel, settings: Settings, onEffects: () -> Unit) {
     val neQuality by settings.neteaseQuality.flow.collectAsStateWithLifecycle()
     val qqQuality by settings.qqQuality.flow.collectAsStateWithLifecycle()
+    val biliQuality by settings.biliQuality.flow.collectAsStateWithLifecycle()
     val usbOn by settings.usbExclusive.flow.collectAsStateWithLifecycle()
     val usb by UsbExclusiveStatus.state.collectAsStateWithLifecycle()
     var qualityDialog by remember { mutableStateOf<SongSource?>(null) }
     Column {
         GroupHeader("默认音质")
         GroupRow(
-            0, 2, "网易云音乐", icon = Icons.Outlined.HighQuality, iconColor = Color(0xFFE5484D),
+            0, 3, "网易云音乐", icon = Icons.Outlined.HighQuality, iconColor = Color(0xFFE5484D),
             value = cloud.netease.qualities.firstOrNull { it.key == neQuality }?.label ?: neQuality, chevron = true,
         ) { qualityDialog = SongSource.NETEASE }
         GroupRow(
-            1, 2, "QQ 音乐", icon = Icons.Outlined.HighQuality, iconColor = Color(0xFF30A46C),
+            1, 3, "QQ 音乐", icon = Icons.Outlined.HighQuality, iconColor = Color(0xFF30A46C),
             value = cloud.qq.qualities.firstOrNull { it.key == qqQuality }?.label ?: qqQuality, chevron = true,
         ) { qualityDialog = SongSource.QQ }
-        GroupFooter("没有对应音质时自动降一档；会员音质需要登录会员账号")
+        GroupRow(
+            2, 3, "哔哩哔哩", icon = Icons.Outlined.HighQuality, iconColor = Color(0xFFFB7299),
+            value = cloud.bili.qualities.firstOrNull { it.key == biliQuality }?.label ?: biliQuality, chevron = true,
+        ) { qualityDialog = SongSource.BILIBILI }
+        GroupFooter("没有对应音质时自动降一档；会员音质需要登录会员账号。B 站 Hi-Res 无损和杜比全景声需要大会员")
 
         GroupHeader("音频输出")
         val usbSubtitle = when {
@@ -220,12 +228,26 @@ private fun AudioPage(cloud: CloudViewModel, settings: Settings, onEffects: () -
         )
     }
     qualityDialog?.let { src ->
-        val (options, current) = if (src == SongSource.NETEASE) cloud.netease.qualities to neQuality else cloud.qq.qualities to qqQuality
+        val (options, current) = when (src) {
+            SongSource.NETEASE -> cloud.netease.qualities to neQuality
+            SongSource.BILIBILI -> cloud.bili.qualities to biliQuality
+            else -> cloud.qq.qualities to qqQuality
+        }
         ChoiceSheet(
-            title = if (src == SongSource.NETEASE) "网易云音质" else "QQ 音乐音质",
+            title = when (src) {
+                SongSource.NETEASE -> "网易云音质"
+                SongSource.BILIBILI -> "哔哩哔哩音质"
+                else -> "QQ 音乐音质"
+            },
             options = options.map { it.key to it.label },
             current = current,
-            onPick = { if (src == SongSource.NETEASE) settings.neteaseQuality.value = it else settings.qqQuality.value = it },
+            onPick = {
+                when (src) {
+                    SongSource.NETEASE -> settings.neteaseQuality.value = it
+                    SongSource.BILIBILI -> settings.biliQuality.value = it
+                    else -> settings.qqQuality.value = it
+                }
+            },
             onDismiss = { qualityDialog = null },
         )
     }
@@ -480,7 +502,7 @@ private fun AboutPage() {
             val intent = io.github.gwj0323.klang.core.CrashLog.shareIntent(context)
             if (intent != null) context.startActivity(android.content.Intent.createChooser(intent, "分享崩溃日志"))
         }
-        GroupFooter("第三方客户端，与网易云音乐、QQ 音乐无关")
+        GroupFooter("第三方客户端，与网易云音乐、QQ 音乐、哔哩哔哩无关")
     }
 }
 

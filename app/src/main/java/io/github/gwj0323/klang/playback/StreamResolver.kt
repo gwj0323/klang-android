@@ -40,7 +40,7 @@ class StreamResolver(private val graph: AppGraph) : ResolvingDataSource.Resolver
     private fun resolve(uri: Uri): Resolved {
         val source = SongSource.of(uri.host) ?: throw IOException("未知来源：$uri")
         val id = uri.lastPathSegment ?: throw IOException("缺少歌曲 ID：$uri")
-        val quality = if (source == SongSource.QQ) graph.settings.qqQuality.value else graph.settings.neteaseQuality.value
+        val quality = graph.qualityFor(source)
         val key = "${source.key}:$id@$quality"
         recent[key]?.takeIf { SystemClock.elapsedRealtime() - it.atMs < TTL_MS }?.let { return it }
 
@@ -55,6 +55,21 @@ class StreamResolver(private val graph: AppGraph) : ResolvingDataSource.Resolver
                 val (url, _) = graph.qq.streamUrlBlocking(id, graph.settings.qqQuality.value, mediaMid)
                     ?: throw IOException("无法播放，可能需要登录或会员")
                 Resolved(url, mapOf("Referer" to "https://y.qq.com/", "User-Agent" to QQMusicClient.STREAM_UA), SystemClock.elapsedRealtime())
+            }
+            SongSource.BILIBILI -> {
+                val (url, _) = graph.bili.streamUrlBlocking(id, quality)
+                    ?: throw IOException("无法获取 B 站音频，可能需要登录或大会员")
+                // B 站 CDN 必须带 Referer（否则 403），而且请求不带 Range 会直接返回 567。
+                // 播放器从头读时不发 Range，这里补一个 bytes=0-；拖动进度时播放器会用自己的 Range 覆盖它。
+                Resolved(
+                    url,
+                    mapOf(
+                        "Referer" to "https://www.bilibili.com/",
+                        "User-Agent" to io.github.gwj0323.klang.cloud.bili.BiliApi.USER_AGENT,
+                        "Range" to "bytes=0-",
+                    ),
+                    SystemClock.elapsedRealtime(),
+                )
             }
             SongSource.LOCAL -> throw IOException("本地歌曲不需要解析")
         }

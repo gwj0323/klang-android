@@ -204,6 +204,7 @@ fun NowPlayingScreen(
                             fm -> "私人 FM"
                             song?.source == SongSource.NETEASE -> "网易云音乐"
                             song?.source == SongSource.QQ -> "QQ 音乐"
+                            song?.source == SongSource.BILIBILI -> "哔哩哔哩"
                             else -> "本地音乐"
                         },
                         style = MaterialTheme.typography.labelLarge,

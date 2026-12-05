@@ -4,6 +4,8 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -85,6 +87,7 @@ import io.github.gwj0323.klang.model.SongSource
 private fun sourceName(s: SongSource) = when (s) {
     SongSource.NETEASE -> "网易云音乐"
     SongSource.QQ -> "QQ 音乐"
+    SongSource.BILIBILI -> "哔哩哔哩"
     SongSource.LOCAL -> "本地"
 }
 
@@ -307,8 +310,8 @@ fun SearchContent(
             keyboardActions = KeyboardActions(onSearch = { submit(null) }),
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
         )
-        Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(SongSource.NETEASE to "网易云", SongSource.QQ to "QQ 音乐", SongSource.LOCAL to "本地").forEach { (s, label) ->
+        Row(Modifier.padding(horizontal = 16.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(SongSource.NETEASE to "网易云", SongSource.QQ to "QQ 音乐", SongSource.BILIBILI to "B站", SongSource.LOCAL to "本地").forEach { (s, label) ->
                 FilterChip(selected = source == s, onClick = { cloud.setSearchSource(s) }, label = { Text(label) })
             }
         }
@@ -373,9 +376,17 @@ fun SearchContent(
             }
             else -> Column(Modifier.fillMaxSize()) {
                 if (source != SongSource.LOCAL) {
-                    SecondaryTabRow(selectedTabIndex = tab.ordinal, containerColor = Color.Transparent) {
-                        SearchTab.entries.forEach { t ->
-                            Tab(selected = tab == t, onClick = { cloud.setSearchTab(t) }, text = { Text(t.label) })
+                    // B 站只有“视频”和“UP 主”两类
+                    val bili = source == SongSource.BILIBILI
+                    val tabs = if (bili) listOf(SearchTab.Songs, SearchTab.Artists) else SearchTab.entries
+                    SecondaryTabRow(selectedTabIndex = tabs.indexOf(tab).coerceAtLeast(0), containerColor = Color.Transparent) {
+                        tabs.forEach { t ->
+                            val label = when {
+                                bili && t == SearchTab.Songs -> "视频"
+                                bili && t == SearchTab.Artists -> "UP 主"
+                                else -> t.label
+                            }
+                            Tab(selected = tab == t, onClick = { cloud.setSearchTab(t) }, text = { Text(label) })
                         }
                     }
                 }
