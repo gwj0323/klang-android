@@ -227,15 +227,15 @@ fun NowPlayingScreen(
             HorizontalPager(state = pager, modifier = Modifier.weight(1f).fillMaxWidth()) { page ->
                 if (page == 0) {
                     Column(
-                        Modifier.fillMaxSize().then(dragToDismiss).padding(start = 18.dp, end = 18.dp, top = 48.dp),
+                        // 左右 24dp：和下面进度条的两端对齐
+                        Modifier.fillMaxSize().then(dragToDismiss).padding(start = 24.dp, end = 24.dp, top = 48.dp),
                         verticalArrangement = Arrangement.Center,
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         SongArtwork(
                             song,
                             coverShape(visiblePercent = 6f, hiddenPercent = 50f),
-                            // 封面约占宽度的 84%，四周留白，不再顶满两侧
-                            Modifier.fillMaxWidth(0.84f).aspectRatio(1f).then(if (song != null) Modifier.sharedCover(song.key) else Modifier)
+                            Modifier.fillMaxWidth().aspectRatio(1f).then(if (song != null) Modifier.sharedCover(song.key) else Modifier)
                                 .clickable { scope.launch { pager.animateScrollToPage(1) } },
                             large = true,
                         )
@@ -259,7 +259,7 @@ fun NowPlayingScreen(
                             contentAlignment = Alignment.CenterStart,
                             label = "coverLyric",
                             // 和封面左边对齐
-                            modifier = Modifier.fillMaxWidth(0.84f).height(56.dp),
+                            modifier = Modifier.fillMaxWidth().height(56.dp),
                         ) { i ->
                             Text(
                                 lines?.getOrNull(i)?.text.orEmpty(),
