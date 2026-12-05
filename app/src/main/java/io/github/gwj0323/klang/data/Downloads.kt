@@ -39,7 +39,7 @@ sealed interface DownloadState {
 @androidx.annotation.OptIn(UnstableApi::class)
 class DownloadStore(private val context: Context, private val graph: AppGraph) {
     private val index = File(context.filesDir, "downloads.json")
-    private val dir: File
+    val dir: File
         get() = (context.getExternalFilesDir(Environment.DIRECTORY_MUSIC) ?: File(context.filesDir, "downloads")).apply { mkdirs() }
 
     private val _items = MutableStateFlow<List<DownloadedSong>>(emptyList())

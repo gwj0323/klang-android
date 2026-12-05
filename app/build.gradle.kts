@@ -12,8 +12,8 @@ android {
         applicationId = "io.github.gwj0323.klang"
         minSdk = 29
         targetSdk = 37
-        versionCode = 22
-        versionName = "0.6.10"
+        versionCode = 23
+        versionName = "0.7.0"
     }
 
     buildTypes {

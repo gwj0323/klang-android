@@ -336,10 +336,26 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         setFm(false)
     }
 
+    private var fadeJob: kotlinx.coroutines.Job? = null
+    private var fadingOut = false
+
     fun togglePlay() {
         val c = controller ?: return
+        val fade = g.settings.fadePlayPause.value
+        // 正在淡出时又点了一下：取消暂停，音量恢复
+        if (fadingOut) { fadeJob?.cancel(); return }
+        fadeJob?.cancel()
         if (c.isPlaying) {
-            c.pause()
+            if (!fade) { c.volume = 1f; c.pause(); return }
+            // 暂停：音量在约 180ms 内降到 0 再停，不会“咔”一下断掉
+            fadingOut = true
+            fadeJob = viewModelScope.launch {
+                try {
+                    val from = c.volume
+                    for (i in 1..9) { c.volume = from * (1f - i / 9f); kotlinx.coroutines.delay(20) }
+                    c.pause()
+                } finally { c.volume = 1f; fadingOut = false }
+            }
             return
         }
         when (c.playbackState) {
@@ -347,7 +363,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             Player.STATE_ENDED -> c.seekToDefaultPosition()
             else -> Unit
         }
+        if (!fade) { c.volume = 1f; c.play(); return }
+        // 继续播放：从静音渐入
+        c.volume = 0f
         c.play()
+        fadeJob = viewModelScope.launch {
+            try {
+                for (i in 1..12) { c.volume = i / 12f; kotlinx.coroutines.delay(25) }
+            } finally { c.volume = 1f }
+        }
     }
 
     fun next() {

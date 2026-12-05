@@ -78,6 +78,9 @@ import kotlinx.coroutines.launch
 /** 底部玻璃栏上的三个标签；搜索是旁边单独的圆形按钮。 */
 private enum class Tab { Home, Library, Me, Search }
 
+/** 标签在底栏上的左右顺序（搜索按钮在最右）。 */
+private fun tabOrder(t: Tab) = t.ordinal
+
 private val tabItems = listOf(
     TabItem("首页", Icons.Default.Home),
     TabItem("曲库", Icons.Default.LibraryMusic),
@@ -104,6 +107,7 @@ private sealed interface Screen {
     data object Recent : Screen
     data class Songs(val title: String, val songs: List<Song>) : Screen
     data object Settings : Screen
+    data class SettingsSub(val page: SettingsPage) : Screen
     data object Stats : Screen
     data object Effects : Screen
     data class Artist(val source: SongSource, val id: String, val name: String) : Screen
@@ -141,7 +145,10 @@ fun KlangApp(
     var tab by rememberSaveable { mutableStateOf(Tab.Home) }
     val stack = remember { mutableStateListOf<Screen>() }
     var librarySearch by rememberSaveable { mutableStateOf(false) }
-    var libraryView by rememberSaveable { mutableStateOf(LibraryView.Songs) }
+    // 曲库默认页（设置里可改，默认“歌单”）
+    var libraryView by rememberSaveable {
+        mutableStateOf(LibraryView.entries.firstOrNull { it.name == vm.settings.libraryDefaultView.value } ?: LibraryView.Playlists)
+    }
     var nowPlayingOpen by rememberSaveable { mutableStateOf(false) }
     var pickFor by remember { mutableStateOf<List<Song>?>(null) }
     var renaming by remember { mutableStateOf<LocalPlaylist?>(null) }
@@ -236,9 +243,21 @@ fun KlangApp(
                                 (androidx.compose.animation.slideInHorizontally(spec) { -it / 4 } togetherWith
                                     androidx.compose.animation.slideOutHorizontally(spec) { it })
                                     .apply { targetContentZIndex = -1f }
-                            // 切换标签：旧页先淡出，新页再淡入，两页不同时出现
-                            else -> fadeIn(Motion.decelerate(180, delayMillis = 70)) togetherWith
-                                fadeOut(Motion.accelerate(70))
+                            // 切换标签：按标签顺序的方向，新页从那一侧轻轻滑入、略微放大并淡入（弹簧，速度连续）；
+                            // 旧页向反方向让开并很快淡出，两页几乎不重叠，不会看起来像内容重复
+                            else -> {
+                                val dir = if (tabOrder(targetState.tab) >= tabOrder(initialState.tab)) 1 else -1
+                                val slide = androidx.compose.animation.core.spring(
+                                    dampingRatio = 1f,
+                                    stiffness = 380f,
+                                    visibilityThreshold = androidx.compose.ui.unit.IntOffset(1, 1),
+                                )
+                                (androidx.compose.animation.slideInHorizontally(slide) { dir * it / 7 } +
+                                    fadeIn(Motion.decelerate(260, delayMillis = 50)) +
+                                    androidx.compose.animation.scaleIn(androidx.compose.animation.core.spring(dampingRatio = 1f, stiffness = 380f), initialScale = 0.97f)) togetherWith
+                                    (androidx.compose.animation.slideOutHorizontally(slide) { -dir * it / 10 } +
+                                        fadeOut(Motion.accelerate(110)))
+                            }
                         }
                     },
                     contentKey = { navKey(it) },
@@ -256,6 +275,7 @@ fun KlangApp(
                             is Screen.Artist, is Screen.Album -> ""
                             is Screen.Login -> if (top.source == SongSource.NETEASE) "登录网易云音乐" else "登录 QQ 音乐"
                             Screen.Settings -> "设置"
+                            is Screen.SettingsSub -> top.page.title
                             Screen.Stats -> "听歌统计"
                             Screen.Effects -> "音效与信号路径"
                             Screen.Downloads -> "下载管理"
@@ -343,9 +363,18 @@ fun KlangApp(
                                 SongCollectionContent("最近播放", "${recent.size} 首", recent, player.mediaId, padding, actions, play, vm::shuffleAll)
                             }
                             is Screen.Songs -> SongCollectionContent(top.title, "${top.songs.size} 首", top.songs, player.mediaId, padding, actions, play, vm::shuffleAll)
-                            Screen.Settings -> SettingsContent(
-                                cloud, vm.settings, padding, openLogin, vm::refreshLibrary, vm::clearCloudCache,
-                                downloadCount = downloads.size, onDownloads = { stack.add(Screen.Downloads) },
+                            Screen.Settings, is Screen.SettingsSub -> SettingsContent(
+                                page = (top as? Screen.SettingsSub)?.page,
+                                cloud = cloud,
+                                settings = vm.settings,
+                                contentPadding = padding,
+                                onOpenPage = { stack.add(Screen.SettingsSub(it)) },
+                                onLogin = openLogin,
+                                onRescan = vm::refreshLibrary,
+                                onDownloads = { stack.add(Screen.Downloads) },
+                                onEffects = { stack.add(Screen.Effects) },
+                                onMessage = { m -> scope.launch { snackbar.showSnackbar(m) } },
+                                downloadCount = downloads.size,
                             )
                             Screen.Stats -> StatsContent(vm, padding, onPlay = play)
                             Screen.Effects -> EffectsContent(vm, padding)

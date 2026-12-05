@@ -59,6 +59,24 @@ class Settings(context: Context) {
     /** 底栏 / 迷你播放器用液态玻璃（关掉则用普通半透明底，更省电）。 */
     val liquidGlass = bool("liquid_glass", true)
 
+    /** USB 独占（Android 14+ bit-perfect）：接 USB DAC 时绕过系统混音和重采样。 */
+    val usbExclusive = bool("usb_exclusive", false)
+
+    /** 拔出耳机 / 蓝牙断开时暂停。 */
+    val pauseOnNoisy = bool("pause_on_noisy", true)
+
+    /** 与其他应用同时播放（不申请音频焦点，导航、视频声音不会让这里暂停）。 */
+    val mixWithOthers = bool("mix_with_others", false)
+
+    /** 跳过歌曲里的静音片段。 */
+    val skipSilence = bool("skip_silence", false)
+
+    /** 播放 / 暂停时音量淡入淡出。 */
+    val fadePlayPause = bool("fade_play_pause", true)
+
+    /** 曲库打开时默认显示的页面（LibraryView 名）。 */
+    val libraryDefaultView = string("library_default_view", "Playlists")
+
     inner class Pref<T>(
         private val key: String,
         initial: T,

@@ -126,6 +126,35 @@ class PlaybackService : MediaLibraryService() {
         startLyricTicker(player)
         startLikeButton(player)
         player.addListener(WidgetUpdater(player))
+        applyPlaybackSettings(player)
+    }
+
+    // ---------------- 播放设置（实时生效）/ USB 独占 ----------------
+
+    private var usbExclusive: UsbExclusive? = null
+    private val settingJobs = mutableListOf<Job>()
+
+    private fun applyPlaybackSettings(player: ExoPlayer) {
+        val s = graph.settings
+        val attrs = AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build()
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            usbExclusive = UsbExclusive(this) { s.usbExclusive.value }.also {
+                player.addAnalyticsListener(it)
+                it.refresh()
+            }
+        }
+        settingJobs += graph.appScope.launch(Dispatchers.Main) {
+            s.mixWithOthers.flow.collect { mix -> player.setAudioAttributes(attrs, /* handleAudioFocus = */ !mix) }
+        }
+        settingJobs += graph.appScope.launch(Dispatchers.Main) {
+            s.pauseOnNoisy.flow.collect { player.setHandleAudioBecomingNoisy(it) }
+        }
+        settingJobs += graph.appScope.launch(Dispatchers.Main) {
+            s.skipSilence.flow.collect { player.skipSilenceEnabled = it }
+        }
+        settingJobs += graph.appScope.launch(Dispatchers.Main) {
+            s.usbExclusive.flow.collect { usbExclusive?.refresh() }
+        }
     }
 
     // ---------------- 桌面小部件 ----------------
@@ -421,6 +450,10 @@ class PlaybackService : MediaLibraryService() {
         prefetcher?.stop()
         lyricJob?.cancel()
         likeJob?.cancel()
+        settingJobs.forEach { it.cancel() }
+        settingJobs.clear()
+        usbExclusive?.release()
+        usbExclusive = null
         exo?.let { graph.sleepTimer.detach(it) }
         session?.run {
             player.release()
