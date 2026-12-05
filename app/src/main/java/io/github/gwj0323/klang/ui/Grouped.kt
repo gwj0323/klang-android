@@ -68,11 +68,15 @@ fun GroupFooter(text: String) {
     )
 }
 
-/** 分组里的彩色小图标方块。 */
+/**
+ * 分组行左侧的图标：纯线条、无底色、统一用次要文字色（简洁风格）。
+ * [color] 参数保留给调用方，但不再用来上色。
+ */
+@Suppress("UNUSED_PARAMETER")
 @Composable
 fun GroupIcon(icon: ImageVector, color: Color) {
-    Box(Modifier.size(30.dp).clip(RoundedCornerShape(8.dp)).background(color), contentAlignment = Alignment.Center) {
-        Icon(icon, null, tint = Color.White, modifier = Modifier.size(18.dp))
+    Box(Modifier.size(30.dp), contentAlignment = Alignment.Center) {
+        Icon(icon, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(24.dp))
     }
 }
 

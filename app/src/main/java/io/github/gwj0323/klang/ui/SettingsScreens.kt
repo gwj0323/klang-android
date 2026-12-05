@@ -20,31 +20,33 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AllInclusive
-import androidx.compose.material.icons.filled.BlurOn
-import androidx.compose.material.icons.filled.BugReport
-import androidx.compose.material.icons.filled.DarkMode
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.Equalizer
-import androidx.compose.material.icons.filled.FastForward
-import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.Headphones
-import androidx.compose.material.icons.filled.HighQuality
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.LibraryMusic
-import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.PlayCircle
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Storage
-import androidx.compose.material.icons.filled.Subtitles
-import androidx.compose.material.icons.filled.SystemUpdate
-import androidx.compose.material.icons.filled.Translate
-import androidx.compose.material.icons.filled.Usb
-import androidx.compose.material.icons.filled.Vibration
-import androidx.compose.material.icons.filled.VolumeDown
-import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material.icons.outlined.AllInclusive
+import androidx.compose.material.icons.outlined.BlurOn
+import androidx.compose.material.icons.outlined.BugReport
+import androidx.compose.material.icons.outlined.DarkMode
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.Equalizer
+import androidx.compose.material.icons.outlined.FastForward
+import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.GraphicEq
+import androidx.compose.material.icons.outlined.Headphones
+import androidx.compose.material.icons.outlined.HighQuality
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.LibraryMusic
+import androidx.compose.material.icons.outlined.Lyrics
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.PlayCircle
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Storage
+import androidx.compose.material.icons.outlined.Subtitles
+import androidx.compose.material.icons.outlined.SystemUpdate
+import androidx.compose.material.icons.outlined.Translate
+import androidx.compose.material.icons.outlined.Usb
+import androidx.compose.material.icons.outlined.Vibration
+import androidx.compose.material.icons.outlined.VolumeDown
+import androidx.compose.material.icons.outlined.VolumeUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
@@ -79,14 +81,14 @@ import kotlinx.coroutines.launch
 
 /** 设置的分类（首页是分类列表，点进去是各自的二级页）。 */
 enum class SettingsPage(val title: String, val subtitle: String, val icon: ImageVector, val color: Color) {
-    ACCOUNT("多平台账号", "网易云音乐、QQ 音乐", Icons.Default.Person, Color(0xFFE5484D)),
-    PLAYBACK("播放", "续播、淡入淡出、耳机与音频焦点", Icons.Default.PlayCircle, Color(0xFF3E63DD)),
-    AUDIO("音质与音频输出", "默认音质、USB 独占、音效", Icons.Default.HighQuality, Color(0xFF30A46C)),
-    STORAGE("下载与存储", "下载管理、占用分布与清理", Icons.Default.Storage, Color(0xFFF76B15)),
-    LYRICS("歌词", "在线歌词、翻译、通知栏歌词", Icons.Default.Subtitles, Color(0xFF8E4EC6)),
-    APPEARANCE("外观与交互", "深色模式、液态玻璃、触感反馈", Icons.Default.Palette, Color(0xFF0090FF)),
-    LIBRARY("曲库", "默认页面、重新扫描", Icons.Default.LibraryMusic, Color(0xFF12A594)),
-    ABOUT("关于", "版本、检查更新、崩溃日志", Icons.Default.Info, Color(0xFF8B8D98)),
+    ACCOUNT("多平台账号", "网易云音乐、QQ 音乐", Icons.Outlined.Person, Color(0xFFE5484D)),
+    PLAYBACK("播放", "续播、淡入淡出、耳机与音频焦点", Icons.Outlined.PlayCircle, Color(0xFF3E63DD)),
+    AUDIO("音质与音频输出", "默认音质、USB 独占、音效", Icons.Outlined.GraphicEq, Color(0xFF30A46C)),
+    STORAGE("下载与存储", "下载管理、占用分布与清理", Icons.Outlined.Storage, Color(0xFFF76B15)),
+    LYRICS("歌词", "在线歌词、翻译、通知栏歌词", Icons.Outlined.Lyrics, Color(0xFF8E4EC6)),
+    APPEARANCE("外观与交互", "深色模式、液态玻璃、触感反馈", Icons.Outlined.Palette, Color(0xFF0090FF)),
+    LIBRARY("曲库", "默认页面、重新扫描", Icons.Outlined.LibraryMusic, Color(0xFF12A594)),
+    ABOUT("关于", "版本、检查更新、崩溃日志", Icons.Outlined.Info, Color(0xFF8B8D98)),
 }
 
 @Composable
@@ -169,13 +171,13 @@ private fun PlaybackPage(settings: Settings) {
     val mix by settings.mixWithOthers.flow.collectAsStateWithLifecycle()
     Column {
         GroupHeader("播放")
-        SwitchRow(0, 3, "自动续播", Icons.Default.AllInclusive, Color(0xFF3E63DD), autoContinue, "队列播完后接着播放相似歌曲") { settings.autoContinue.value = it }
-        SwitchRow(1, 3, "播放 / 暂停淡入淡出", Icons.Default.VolumeDown, Color(0xFF8E4EC6), fade, "暂停时音量渐弱，继续时渐强") { settings.fadePlayPause.value = it }
-        SwitchRow(2, 3, "跳过静音片段", Icons.Default.FastForward, Color(0xFFF76B15), skipSilence, "自动跳过歌曲开头、结尾和中间的长静音") { settings.skipSilence.value = it }
+        SwitchRow(0, 3, "自动续播", Icons.Outlined.AllInclusive, Color(0xFF3E63DD), autoContinue, "队列播完后接着播放相似歌曲") { settings.autoContinue.value = it }
+        SwitchRow(1, 3, "播放 / 暂停淡入淡出", Icons.Outlined.VolumeDown, Color(0xFF8E4EC6), fade, "暂停时音量渐弱，继续时渐强") { settings.fadePlayPause.value = it }
+        SwitchRow(2, 3, "跳过静音片段", Icons.Outlined.FastForward, Color(0xFFF76B15), skipSilence, "自动跳过歌曲开头、结尾和中间的长静音") { settings.skipSilence.value = it }
 
         GroupHeader("耳机与其他应用")
-        SwitchRow(0, 2, "拔出耳机时暂停", Icons.Default.Headphones, Color(0xFF12A594), noisy, "有线耳机拔出或蓝牙断开时暂停，避免外放") { settings.pauseOnNoisy.value = it }
-        SwitchRow(1, 2, "与其他应用同时播放", Icons.Default.VolumeUp, Color(0xFF0090FF), mix, "导航播报、视频等声音不会让这里暂停") { settings.mixWithOthers.value = it }
+        SwitchRow(0, 2, "拔出耳机时暂停", Icons.Outlined.Headphones, Color(0xFF12A594), noisy, "有线耳机拔出或蓝牙断开时暂停，避免外放") { settings.pauseOnNoisy.value = it }
+        SwitchRow(1, 2, "与其他应用同时播放", Icons.Outlined.VolumeUp, Color(0xFF0090FF), mix, "导航播报、视频等声音不会让这里暂停") { settings.mixWithOthers.value = it }
         GroupFooter("睡眠定时在播放页右上角的菜单里")
     }
 }
@@ -190,11 +192,11 @@ private fun AudioPage(cloud: CloudViewModel, settings: Settings, onEffects: () -
     Column {
         GroupHeader("默认音质")
         GroupRow(
-            0, 2, "网易云音乐", icon = Icons.Default.HighQuality, iconColor = Color(0xFFE5484D),
+            0, 2, "网易云音乐", icon = Icons.Outlined.HighQuality, iconColor = Color(0xFFE5484D),
             value = cloud.netease.qualities.firstOrNull { it.key == neQuality }?.label ?: neQuality, chevron = true,
         ) { qualityDialog = SongSource.NETEASE }
         GroupRow(
-            1, 2, "QQ 音乐", icon = Icons.Default.HighQuality, iconColor = Color(0xFF30A46C),
+            1, 2, "QQ 音乐", icon = Icons.Outlined.HighQuality, iconColor = Color(0xFF30A46C),
             value = cloud.qq.qualities.firstOrNull { it.key == qqQuality }?.label ?: qqQuality, chevron = true,
         ) { qualityDialog = SongSource.QQ }
         GroupFooter("没有对应音质时自动降一档；会员音质需要登录会员账号")
@@ -206,11 +208,11 @@ private fun AudioPage(cloud: CloudViewModel, settings: Settings, onEffects: () -
             else -> "${usb.device} · ${usb.detail}"
         }
         GroupRow(
-            0, 2, "USB 独占输出", icon = Icons.Default.Usb, iconColor = if (usb.active) Color(0xFF30A46C) else Color(0xFF3A3F4B),
+            0, 2, "USB 独占输出", icon = Icons.Outlined.Usb, iconColor = if (usb.active) Color(0xFF30A46C) else Color(0xFF3A3F4B),
             subtitle = usbSubtitle,
             trailing = { Switch(checked = usbOn && usb.supported, enabled = usb.supported, onCheckedChange = { settings.usbExclusive.value = it }) },
         ) { if (usb.supported) settings.usbExclusive.value = !usbOn }
-        GroupRow(1, 2, "音效与信号路径", icon = Icons.Default.Equalizer, iconColor = Color(0xFF8E4EC6), subtitle = "均衡器、空间音效、查看实际输出格式", chevron = true, onClick = onEffects)
+        GroupRow(1, 2, "音效与信号路径", icon = Icons.Outlined.Equalizer, iconColor = Color(0xFF8E4EC6), subtitle = "均衡器、空间音效、查看实际输出格式", chevron = true, onClick = onEffects)
         GroupFooter(
             "接 USB 解码器（DAC）时绕过系统混音和重采样，按歌曲原始采样率直接送到解码器。" +
                 "独占期间其他应用的声音不会播放。想要比特完美输出，请同时关闭音效。" +
@@ -274,11 +276,11 @@ private fun StoragePage(settings: Settings, downloadCount: Int, onDownloads: () 
 
         GroupHeader("下载与缓存")
         GroupRow(
-            0, 2, "下载管理", icon = Icons.Default.Download, iconColor = Color(0xFF12A594),
+            0, 2, "下载管理", icon = Icons.Outlined.Download, iconColor = Color(0xFF12A594),
             value = downloadCount.takeIf { it > 0 }?.let { "$it 首" }, chevron = true, onClick = onDownloads,
         )
         GroupRow(
-            1, 2, "歌曲缓存上限", icon = Icons.Default.Storage, iconColor = Color(0xFF3E63DD),
+            1, 2, "歌曲缓存上限", icon = Icons.Outlined.Storage, iconColor = Color(0xFF3E63DD),
             value = if (cacheMb >= 1024) "${cacheMb / 1024} GB" else "$cacheMb MB", chevron = true,
         ) { cacheDialog = true }
         GroupFooter("超过上限时自动删除最久没听的歌曲缓存；修改后重启应用生效")
@@ -380,13 +382,13 @@ private fun LyricsPage(settings: Settings) {
     val folderName = lrcTree?.let { android.net.Uri.decode(it.lastPathSegment.orEmpty()).substringAfter(':').ifEmpty { "已选择" } }
     Column {
         GroupHeader("显示")
-        SwitchRow(0, 2, "显示翻译", Icons.Default.Translate, Color(0xFF0090FF), translation, null) { settings.showTranslation.value = it }
-        SwitchRow(1, 2, "显示罗马音", Icons.Default.Translate, Color(0xFF8E4EC6), roma, "日语、韩语歌曲的读音") { settings.showRoma.value = it }
+        SwitchRow(0, 2, "显示翻译", Icons.Outlined.Translate, Color(0xFF0090FF), translation, null) { settings.showTranslation.value = it }
+        SwitchRow(1, 2, "显示罗马音", Icons.Outlined.Translate, Color(0xFF8E4EC6), roma, "日语、韩语歌曲的读音") { settings.showRoma.value = it }
 
         GroupHeader("来源")
-        SwitchRow(0, 2, "本地歌曲在线匹配歌词", Icons.Default.Subtitles, Color(0xFF30A46C), online, "按歌名和歌手搜索网易云 / QQ 音乐的歌词") { settings.onlineLyrics.value = it }
+        SwitchRow(0, 2, "本地歌曲在线匹配歌词", Icons.Outlined.Subtitles, Color(0xFF30A46C), online, "按歌名和歌手搜索网易云 / QQ 音乐的歌词") { settings.onlineLyrics.value = it }
         GroupRow(
-            1, 2, "本地歌词文件夹", icon = Icons.Default.Folder, iconColor = Color(0xFFF76B15),
+            1, 2, "本地歌词文件夹", icon = Icons.Outlined.Folder, iconColor = Color(0xFFF76B15),
             value = folderName ?: "未设置",
             chevron = lrcTree == null,
             trailing = if (lrcTree != null) ({ TextButton(onClick = { lrcFolder.setTree(null) }) { Text("移除", color = MaterialTheme.colorScheme.error) } }) else null,
@@ -394,7 +396,7 @@ private fun LyricsPage(settings: Settings) {
         GroupFooter(".lrc 文件按文件名匹配，优先于在线歌词")
 
         GroupHeader("系统")
-        SwitchRow(0, 1, "锁屏和通知栏歌词", Icons.Default.Notifications, Color(0xFFE5484D), notif, "通知栏、锁屏和车载蓝牙的标题显示当前歌词") { settings.lyricsInNotification.value = it }
+        SwitchRow(0, 1, "锁屏和通知栏歌词", Icons.Outlined.Notifications, Color(0xFFE5484D), notif, "通知栏、锁屏和车载蓝牙的标题显示当前歌词") { settings.lyricsInNotification.value = it }
     }
 }
 
@@ -409,14 +411,14 @@ private fun AppearancePage(settings: Settings) {
     Column {
         GroupHeader("显示")
         GroupRow(
-            0, 3, "深色模式", icon = Icons.Default.DarkMode, iconColor = Color(0xFF3A3F4B),
+            0, 3, "深色模式", icon = Icons.Outlined.DarkMode, iconColor = Color(0xFF3A3F4B),
             value = themeModes.firstOrNull { it.first == themeMode }?.second, chevron = true,
         ) { themeDialog = true }
-        SwitchRow(1, 3, "主题色跟随封面", Icons.Default.Palette, Color(0xFF8E4EC6), coverTheme, "按钮和高亮颜色取自当前歌曲封面") { settings.coverTheme.value = it }
-        SwitchRow(2, 3, "液态玻璃导航栏", Icons.Default.BlurOn, Color(0xFF0090FF), glass, "关闭后底栏改用普通底色，更省电") { settings.liquidGlass.value = it }
+        SwitchRow(1, 3, "主题色跟随封面", Icons.Outlined.Palette, Color(0xFF8E4EC6), coverTheme, "按钮和高亮颜色取自当前歌曲封面") { settings.coverTheme.value = it }
+        SwitchRow(2, 3, "液态玻璃导航栏", Icons.Outlined.BlurOn, Color(0xFF0090FF), glass, "关闭后底栏改用普通底色，更省电") { settings.liquidGlass.value = it }
 
         GroupHeader("交互")
-        SwitchRow(0, 1, "触感反馈", Icons.Default.Vibration, Color(0xFFF76B15), haptics, "切歌、拖动进度、点按按钮时轻微振动") { settings.haptics.value = it }
+        SwitchRow(0, 1, "触感反馈", Icons.Outlined.Vibration, Color(0xFFF76B15), haptics, "切歌、拖动进度、点按按钮时轻微振动") { settings.haptics.value = it }
     }
     if (themeDialog) {
         ChoiceSheet(
@@ -436,10 +438,10 @@ private fun LibraryPage(settings: Settings, onRescan: () -> Unit) {
     Column {
         GroupHeader("曲库")
         GroupRow(
-            0, 2, "打开曲库时显示", icon = Icons.Default.LibraryMusic, iconColor = Color(0xFF12A594),
+            0, 2, "打开曲库时显示", icon = Icons.Outlined.LibraryMusic, iconColor = Color(0xFF12A594),
             value = LibraryView.entries.firstOrNull { it.name == defaultView }?.label ?: "歌单", chevron = true,
         ) { viewDialog = true }
-        GroupRow(1, 2, "重新扫描本地音乐", icon = Icons.Default.Refresh, iconColor = Color(0xFF3E63DD), onClick = onRescan)
+        GroupRow(1, 2, "重新扫描本地音乐", icon = Icons.Outlined.Refresh, iconColor = Color(0xFF3E63DD), onClick = onRescan)
         GroupFooter("新复制到手机里的歌曲一般会自动出现；没出现时手动扫描一次")
     }
     if (viewDialog) {
@@ -465,14 +467,14 @@ private fun AboutPage() {
         Spacer(Modifier.height(12.dp))
         AboutCard(versionName)
         Spacer(Modifier.height(20.dp))
-        GroupRow(0, 3, "项目主页", icon = Icons.Default.Info, iconColor = Color(0xFF3E63DD), value = "GitHub", chevron = true) {
+        GroupRow(0, 3, "项目主页", icon = Icons.Outlined.Info, iconColor = Color(0xFF3E63DD), value = "GitHub", chevron = true) {
             open("https://github.com/gwj0323/klang-android")
         }
-        GroupRow(1, 3, "检查更新", icon = Icons.Default.SystemUpdate, iconColor = Color(0xFF30A46C), chevron = true) {
+        GroupRow(1, 3, "检查更新", icon = Icons.Outlined.SystemUpdate, iconColor = Color(0xFF30A46C), chevron = true) {
             open("https://github.com/gwj0323/klang-android/releases")
         }
         GroupRow(
-            2, 3, "导出崩溃日志", icon = Icons.Default.BugReport, iconColor = Color(0xFF8B8D98),
+            2, 3, "导出崩溃日志", icon = Icons.Outlined.BugReport, iconColor = Color(0xFF8B8D98),
             value = if (crashCount > 0) "$crashCount 份" else "无", chevron = crashCount > 0,
         ) {
             val intent = io.github.gwj0323.klang.core.CrashLog.shareIntent(context)
