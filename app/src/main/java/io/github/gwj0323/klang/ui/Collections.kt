@@ -62,13 +62,13 @@ fun SongCollectionContent(
 }
 
 /**
- * 详情页大封面的边长：让封面 + 标题 + 按钮这一块大约占到屏幕上部 2/5，
- * 歌曲列表从屏幕中间附近开始，单手好点。按屏幕高度换算，限制在 128–220dp。
+ * 详情页大封面的边长：约为屏幕宽度的 58%（太小显得空、和下面的宽按钮不成比例），
+ * 同时不超过屏幕高度的 30%，保证歌曲列表仍从屏幕中部开始。
  */
 @Composable
 fun heroArtSize(): androidx.compose.ui.unit.Dp {
-    val h = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp
-    return (h * 0.42f - 64 - 24 - 150).dp.coerceIn(128.dp, 220.dp)
+    val cfg = androidx.compose.ui.platform.LocalConfiguration.current
+    return minOf(cfg.screenWidthDp * 0.58f, cfg.screenHeightDp * 0.30f).dp.coerceIn(160.dp, 280.dp)
 }
 
 /** 歌单 / 合集详情页的页头：居中大封面、标题、副标题，下面一排宽按钮。 */
