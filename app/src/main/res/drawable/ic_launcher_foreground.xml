@@ -1,17 +1,41 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 108dp 自适应图标前景：居中的音符，留足 66dp 安全区 -->
+<!-- 自适应图标前景：与 WinUI 版一致的 K + 三道声波，按 512 画布绘制后缩放进 66dp 安全区 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
     <group
-        android:scaleX="2.25"
-        android:scaleY="2.25"
-        android:translateX="27"
-        android:translateY="27">
+        android:scaleX="0.165"
+        android:scaleY="0.165"
+        android:translateX="12.4"
+        android:translateY="12.3">
         <path
-            android:fillColor="#FFFFFFFF"
-            android:pathData="M12,3v10.55c-0.59,-0.34 -1.27,-0.55 -2,-0.55 -2.21,0 -4,1.79 -4,4s1.79,4 4,4 4,-1.79 4,-4V7h4V3h-6z" />
+            android:fillColor="#F8FAFC"
+            android:pathData="M125,136 L125,136 A19,19 0 0,1 144,155 L144,357 A19,19 0 0,1 106,357 L106,155 A19,19 0 0,1 125,136 Z" />
+        <path
+            android:strokeColor="#F8FAFC"
+            android:strokeWidth="38"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:pathData="M280,142 L166,256 L280,370" />
+        <path
+            android:strokeColor="#A5C6B4"
+            android:strokeAlpha="0.92"
+            android:strokeWidth="17"
+            android:strokeLineCap="round"
+            android:pathData="M315,170 A170,170 0 0,1 315,342" />
+        <path
+            android:strokeColor="#A5C6B4"
+            android:strokeAlpha="0.55"
+            android:strokeWidth="13"
+            android:strokeLineCap="round"
+            android:pathData="M361,173 A212,212 0 0,1 361,339" />
+        <path
+            android:strokeColor="#A5C6B4"
+            android:strokeAlpha="0.24"
+            android:strokeWidth="9"
+            android:strokeLineCap="round"
+            android:pathData="M408,186 A252,252 0 0,1 408,326" />
     </group>
 </vector>

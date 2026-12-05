@@ -1,5 +1,8 @@
 package io.github.gwj0323.klang.ui
 
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -374,7 +377,13 @@ fun SettingsContent(
         item { GroupRow(0, 1, "重新扫描本地音乐", icon = Icons.Default.Refresh, iconColor = Color(0xFF12A594), onClick = onRescan) }
 
         item { GroupHeader("关于") }
-        item { GroupRow(0, 3, "版本", icon = Icons.Default.Info, iconColor = Color(0xFF3E63DD), value = versionName) }
+        item { AboutCard(versionName) }
+        item { Spacer(Modifier.height(12.dp)) }
+        item {
+            GroupRow(0, 3, "项目主页", icon = Icons.Default.Info, iconColor = Color(0xFF3E63DD), value = "GitHub", chevron = true) {
+                context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/gwj0323/klang-android")))
+            }
+        }
         item {
             GroupRow(
                 1, 3, "导出崩溃日志", icon = Icons.Default.BugReport, iconColor = Color(0xFF8B8D98),
@@ -411,6 +420,39 @@ fun SettingsContent(
             onPick = { settings.cacheLimitMb.value = it.toInt() },
             onDismiss = { cacheDialog = false },
         )
+    }
+}
+
+/** 关于卡片：应用图标（与 WinUI 版同一套图形）+ 名称、版本、作者。 */
+@Composable
+private fun AboutCard(versionName: String) {
+    val scheme = MaterialTheme.colorScheme
+    Row(
+        Modifier
+            .padding(horizontal = 16.dp)
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(22.dp))
+            .background(scheme.surfaceContainer)
+            .padding(18.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(68.dp).clip(RoundedCornerShape(17.dp))) {
+            androidx.compose.foundation.Image(
+                androidx.compose.ui.res.painterResource(io.github.gwj0323.klang.R.drawable.ic_launcher_background), null,
+                Modifier.fillMaxSize(),
+            )
+            androidx.compose.foundation.Image(
+                androidx.compose.ui.res.painterResource(io.github.gwj0323.klang.R.drawable.ic_launcher_foreground), null,
+                // 前景按自适应图标的安全区留了边，卡片里不会被裁成圆，放大一些
+                Modifier.fillMaxSize().scale(1.35f),
+            )
+        }
+        Spacer(Modifier.width(16.dp))
+        Column(Modifier.weight(1f)) {
+            Text("Klang", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text("版本 $versionName · Android", style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
+            Text("作者 gwj0323", style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
+        }
     }
 }
 

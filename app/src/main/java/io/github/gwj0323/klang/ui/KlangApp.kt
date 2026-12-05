@@ -205,7 +205,11 @@ fun KlangApp(
     val background = MaterialTheme.colorScheme.background
     val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val dockSpace = dockHeight(player.song != null) + navInset + 8.dp
+    val dockScroll = remember { DockScroll() }
+    // 换页 / 换标签后新页面在顶部，底栏恢复展开
+    LaunchedEffect(stack.size, stack.lastOrNull(), tab) { dockScroll.compact = false }
 
+    ProvideDockScroll(dockScroll) {
     ProvideBackdrop(backdrop) {
         // 共享元素作用域：迷你播放器封面 ↔ 播放页大封面
         androidx.compose.animation.SharedTransitionLayout(Modifier.fillMaxSize().background(background)) {
@@ -440,48 +444,36 @@ fun KlangApp(
                 exit = fadeOut(Motion.accelerate(120)),
                 modifier = Modifier.align(Alignment.BottomCenter),
             ) {
-                Column(
-                    Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 14.dp).padding(bottom = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    androidx.compose.runtime.CompositionLocalProvider(LocalSharedScope provides sharedScope, LocalCoverVisibility provides this@AnimatedVisibility) {
-                        GlassMiniPlayer(
-                            state = player,
-                            onOpen = { nowPlayingOpen = true },
-                            onTogglePlay = vm::togglePlay,
-                            onNext = vm::next,
-                            onPrevious = vm::previous,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        GlassTabBar(
-                            items = tabItems,
-                            // 二级页面仍高亮所属的标签；再点一次当前标签回到该标签的首页（同 iOS）
-                            selected = when (tab) {
-                                Tab.Home -> 0
-                                Tab.Library -> 1
-                                Tab.Me -> 2
-                                Tab.Search -> -1
-                            },
-                            onSelect = { i ->
-                                stack.clear()
-                                cloud.cancelQr()
-                                tab = listOf(Tab.Home, Tab.Library, Tab.Me)[i]
-                            },
-                            modifier = Modifier.weight(1f),
-                        )
-                        GlassCircleButton(
-                            icon = Icons.Default.Search,
-                            description = "搜索",
-                            selected = tab == Tab.Search && stack.isEmpty(),
-                            onClick = {
-                                stack.clear()
-                                cloud.cancelQr()
-                                tab = Tab.Search
-                            },
-                        )
-                    }
+                androidx.compose.runtime.CompositionLocalProvider(LocalSharedScope provides sharedScope, LocalCoverVisibility provides this@AnimatedVisibility) {
+                    GlassDock(
+                        compact = dockScroll.compact,
+                        player = player,
+                        tabItems = tabItems,
+                        // 二级页面仍高亮所属的标签；再点一次当前标签回到该标签的首页（同 iOS）
+                        selected = when (tab) {
+                            Tab.Home -> 0
+                            Tab.Library -> 1
+                            Tab.Me -> 2
+                            Tab.Search -> -1
+                        },
+                        searchSelected = tab == Tab.Search && stack.isEmpty(),
+                        onSelect = { i ->
+                            stack.clear()
+                            cloud.cancelQr()
+                            tab = listOf(Tab.Home, Tab.Library, Tab.Me)[i]
+                        },
+                        onSearch = {
+                            stack.clear()
+                            cloud.cancelQr()
+                            tab = Tab.Search
+                        },
+                        onExpand = { dockScroll.compact = false },
+                        onOpenPlayer = { nowPlayingOpen = true },
+                        onTogglePlay = vm::togglePlay,
+                        onNext = vm::next,
+                        onPrevious = vm::previous,
+                        modifier = Modifier.navigationBarsPadding().padding(horizontal = 14.dp).padding(bottom = 8.dp),
+                    )
                 }
             }
 
@@ -510,6 +502,7 @@ fun KlangApp(
             }
         }
         }
+    }
     }
 
     pickFor?.let { songs ->
@@ -608,9 +601,9 @@ private fun TabScreen(
             PullToRefreshBox(isRefreshing = refreshing, onRefresh = {
                 refreshing = true
                 onRefreshHome()
-            }, modifier = Modifier.fillMaxSize()) { content(p) }
+            }, modifier = Modifier.fillMaxSize()) { DockScrollArea { content(p) } }
         } else {
-            content(p)
+            DockScrollArea { content(p) }
         }
     }
 }
@@ -653,6 +646,6 @@ private fun SubScreen(
             )
         },
     ) { padding ->
-        content(PaddingValues(top = padding.calculateTopPadding(), bottom = bottomSpace))
+        DockScrollArea { content(PaddingValues(top = padding.calculateTopPadding(), bottom = bottomSpace)) }
     }
 }

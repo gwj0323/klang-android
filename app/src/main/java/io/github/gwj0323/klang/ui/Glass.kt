@@ -2,6 +2,14 @@ package io.github.gwj0323.klang.ui
 
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberUpdatedState
@@ -149,7 +157,11 @@ fun GlassTabBar(
     selected: Int,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    fullWidth: androidx.compose.ui.unit.Dp = androidx.compose.ui.unit.Dp.Unspecified,
+    collapse: Float = 0f,
+    onExpand: () -> Unit = {},
 ) {
+    val collapsed = collapse > 0.5f
     val scope = rememberCoroutineScope()
     // 气泡位置（以“第几个标签”为单位的浮点数）。拖动时手指位置直接写进去，松手后弹簧动画接管
     val pos = remember { Animatable(selected.coerceAtLeast(0).toFloat()) }
@@ -175,7 +187,17 @@ fun GlassTabBar(
             .height(64.dp)
             .graphicsLayer { scaleX = barScale; scaleY = barScale }
             .liquidGlass(shape)
-            .pointerInput(items.size) {
+            .clip(shape)
+            .pointerInput(items.size, collapsed) {
+                // 收起成圆形按钮时：点一下展开底栏
+                if (collapsed) {
+                    awaitEachGesture {
+                        awaitFirstDown(requireUnconsumed = false)
+                        val up = waitForUpOrCancellation()
+                        if (up != null) onExpand()
+                    }
+                    return@pointerInput
+                }
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     val w = size.width.toFloat() / items.size
@@ -203,8 +225,29 @@ fun GlassTabBar(
                 }
             },
     ) {
-        val itemWidthPx = constraints.maxWidth.toFloat() / items.size
-        val itemWidth = maxWidth / items.size
+        // 收起过程中宽度在变，标签按展开时的宽度排布，超出部分被裁掉并淡出
+        val fw = if (fullWidth != androidx.compose.ui.unit.Dp.Unspecified) fullWidth else maxWidth
+        val itemWidthPx = with(LocalDensity.current) { fw.toPx() } / items.size
+        val itemWidth = fw / items.size
+        // 收起后显示的单个图标：当前标签（在搜索页时显示首页）
+        if (collapse > 0f) {
+            Icon(
+                items[selected.coerceAtLeast(0)].icon,
+                items[selected.coerceAtLeast(0)].label,
+                tint = if (selected >= 0) accent else content.copy(alpha = 0.85f),
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .size(26.dp)
+                    .graphicsLayer { alpha = ((collapse - 0.4f) / 0.6f).coerceIn(0f, 1f) },
+            )
+        }
+        Box(
+            Modifier
+                .wrapContentWidth(Alignment.Start, unbounded = true)
+                .width(fw)
+                .fillMaxHeight()
+                .graphicsLayer { alpha = (1f - collapse * 1.8f).coerceIn(0f, 1f) },
+        ) {
         // 气泡：普通的半透明胶囊（不再叠第二层折射，拖动时省掉一次整屏取样）
         if (selected >= 0 || dragging) {
             Box(
@@ -240,6 +283,7 @@ fun GlassTabBar(
                     )
                 }
             }
+        }
         }
     }
 }
@@ -278,8 +322,13 @@ fun GlassMiniPlayer(
     onNext: () -> Unit,
     onPrevious: () -> Unit,
     modifier: Modifier = Modifier,
+    compact: Boolean = false,
 ) {
-    val song = state.song ?: return
+    val song = state.song
+    if (song == null) {
+        NotPlayingPill(modifier)
+        return
+    }
     val scope = rememberCoroutineScope()
     val dragX = remember { Animatable(0f) }
     val shape = RoundedCornerShape(50)
@@ -338,10 +387,35 @@ fun GlassMiniPlayer(
                     PlayPauseIcon(state.isPlaying, MaterialTheme.colorScheme.onSurface, 28.dp)
                 }
             }
-            Box(Modifier.size(44.dp).bouncyClick(enabled = state.hasNext, onClick = onNext), contentAlignment = Alignment.Center) {
-                Icon(Icons.Default.SkipNext, "下一首", modifier = Modifier.size(26.dp), tint = MaterialTheme.colorScheme.onSurface.copy(alpha = if (state.hasNext) 1f else 0.4f))
+            // 收起成一行时位置有限，只留播放 / 暂停
+            AnimatedVisibility(
+                visible = !compact,
+                enter = expandHorizontally(Motion.emphasized(420)) + fadeIn(Motion.decelerate(240, delayMillis = 120)),
+                exit = shrinkHorizontally(Motion.emphasized(420)) + fadeOut(Motion.accelerate(120)),
+            ) {
+                Box(Modifier.size(44.dp).bouncyClick(enabled = state.hasNext, onClick = onNext), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Default.SkipNext, "下一首", modifier = Modifier.size(26.dp), tint = MaterialTheme.colorScheme.onSurface.copy(alpha = if (state.hasNext) 1f else 0.4f))
+                }
             }
         }
+    }
+}
+
+/** 没有在播放时的占位胶囊（只在底栏收起时出现）。 */
+@Composable
+private fun NotPlayingPill(modifier: Modifier) {
+    val scheme = MaterialTheme.colorScheme
+    Row(
+        modifier.height(60.dp).liquidGlass(RoundedCornerShape(50)).padding(start = 8.dp, end = 18.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier.size(44.dp).clip(RoundedCornerShape(10.dp)).background(scheme.onSurface.copy(alpha = 0.1f)),
+            contentAlignment = Alignment.Center,
+        ) { Icon(Icons.Default.MusicNote, null, tint = scheme.onSurface.copy(alpha = 0.5f), modifier = Modifier.size(24.dp)) }
+        Spacer(Modifier.width(12.dp))
+        Text("未在播放", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 1, modifier = Modifier.weight(1f))
+        Icon(Icons.Default.PlayArrow, null, tint = scheme.onSurface.copy(alpha = 0.35f), modifier = Modifier.size(28.dp))
     }
 }
 
