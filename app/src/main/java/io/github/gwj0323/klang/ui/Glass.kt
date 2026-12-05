@@ -59,6 +59,8 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
@@ -174,13 +176,14 @@ fun GlassTabBar(
     onExpand: () -> Unit = {},
 ) {
     val collapsed = collapse > 0.5f
-    val scope = rememberCoroutineScope()
-    // 气泡位置（以“第几个标签”为单位的浮点数）。拖动时手指位置直接写进去，松手后弹簧动画接管
-    val pos = remember { Animatable(selected.coerceAtLeast(0).toFloat()) }
+    // 气泡位置（以“第几个标签”为单位的浮点数）。用一个逐帧积分的弹簧追目标：
+    // 拖动时目标随手指连续变化，弹簧始终是同一段运动、速度连续，不会像反复重启动画那样一顿一顿
+    val pos = remember { SpringFollower(selected.coerceAtLeast(0).toFloat()) }
     var dragging by remember { mutableStateOf(false) }
+    LaunchedEffect(pos) { pos.run() }
     // 外部切换（比如从别处跳到某个标签）时，气泡滑过去
     LaunchedEffect(selected) {
-        if (!dragging && selected >= 0) pos.animateTo(selected.toFloat(), spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessMedium))
+        if (!dragging && selected >= 0) pos.moveTo(selected.toFloat(), SpringFollower.SETTLE_K, SpringFollower.SETTLE_ZETA)
     }
     val barScale by animateFloatAsState(if (dragging) 1.03f else 1f, spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMedium), label = "bar-scale")
     val pillScale by animateFloatAsState(if (dragging) 1.12f else 1f, spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMedium), label = "pill-scale")
@@ -190,9 +193,8 @@ fun GlassTabBar(
     val accent = MaterialTheme.colorScheme.primary
     val pillColor = if (dark) Color.White.copy(alpha = 0.16f) else accent.copy(alpha = 0.13f)
     val last = (items.size - 1).toFloat()
-    // 只有高亮的标签变了才重组；气泡逐帧移动只走绘制阶段，不触发重组
-    val active by remember(selected) { androidx.compose.runtime.derivedStateOf { if (dragging) pos.value.roundToInt() else selected } }
     val currentOnSelect by rememberUpdatedState(onSelect)
+    val pillPad = with(LocalDensity.current) { 5.dp.toPx() }
 
     BoxWithConstraints(
         modifier
@@ -216,7 +218,8 @@ fun GlassTabBar(
                     fun index(x: Float) = (x / w - 0.5f).coerceIn(0f, last)
                     dragging = true
                     var x = down.position.x
-                    scope.launch { pos.animateTo(index(x), spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow)) }
+                    // 按下：用柔和的弹簧滑向手指（轻点切换时就是这段运动），真正拖起来再换成跟手的硬弹簧
+                    pos.moveTo(index(x), SpringFollower.SETTLE_K, SpringFollower.SETTLE_ZETA)
                     while (true) {
                         val event = awaitPointerEvent()
                         val change = event.changes.firstOrNull { it.id == down.id } ?: break
@@ -224,14 +227,14 @@ fun GlassTabBar(
                         if (change.position.x != x) {
                             x = change.position.x
                             change.consume()
-                            // 跟手：高刚度、无回弹的弹簧追手指（新目标会接替上一段动画并继承速度），比逐帧硬跳更顺
-                            val t = index(x)
-                            scope.launch { pos.animateTo(t, spring(dampingRatio = 1f, stiffness = 1800f), initialVelocity = pos.velocity) }
+                            // 跟手：只改目标，弹簧带着当前速度继续追，手指停下时气泡柔和地贴上去
+                            pos.moveTo(index(x), SpringFollower.DRAG_K, SpringFollower.DRAG_ZETA)
                         }
                     }
                     dragging = false
+                    // 松手：带着拖动时的速度吸附到最近的标签，略微回弹
                     val target = index(x).roundToInt()
-                    scope.launch { pos.animateTo(target.toFloat(), spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMedium), initialVelocity = pos.velocity) }
+                    pos.moveTo(target.toFloat(), SpringFollower.SETTLE_K, SpringFollower.SETTLE_ZETA)
                     // 点当前标签也回调：二级页面里点它回到该标签首页
                     currentOnSelect(target)
                 }
@@ -260,43 +263,123 @@ fun GlassTabBar(
                 .fillMaxHeight()
                 .graphicsLayer { alpha = (1f - collapse * 1.8f).coerceIn(0f, 1f) },
         ) {
+        val showPill = selected >= 0 || dragging
+        // 气泡被拉伸的程度：跑得越快越扁长（液态感），停下时恢复圆润
+        fun stretch() = (abs(pos.velocity) * 0.035f).coerceAtMost(0.28f)
+        // 气泡在横向上覆盖的范围（像素），图标的高亮层只画在这里面
+        fun pillSpan(): Pair<Float, Float> {
+            val half = (itemWidthPx / 2 - pillPad) * pillScale * (1f + stretch())
+            val center = itemWidthPx * (pos.value + 0.5f)
+            return (center - half) to (center + half)
+        }
         // 气泡：普通的半透明胶囊（不再叠第二层折射，拖动时省掉一次整屏取样）
-        if (selected >= 0 || dragging) {
+        if (showPill) {
             Box(
                 Modifier
                     .width(itemWidth)
                     .fillMaxHeight()
                     .graphicsLayer {
                         translationX = itemWidthPx * pos.value
-                        scaleX = pillScale
-                        scaleY = pillScale
+                        val s = stretch()
+                        scaleX = pillScale * (1f + s)
+                        scaleY = pillScale * (1f - s * 0.25f)
                     }
                     .padding(5.dp)
                     .clip(shape)
                     .background(pillColor),
             )
         }
-        Row(Modifier.fillMaxSize()) {
-            items.forEachIndexed { i, item ->
-                val isSel = i == active
-                Column(
-                    Modifier
-                        .weight(1f)
-                        .fillMaxHeight(),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
-                ) {
-                    Icon(item.icon, item.label, tint = if (isSel) accent else content.copy(alpha = 0.75f), modifier = Modifier.size(24.dp))
-                    Text(
-                        item.label,
-                        fontSize = 11.sp,
-                        fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Normal,
-                        color = if (isSel) accent else content.copy(alpha = 0.75f),
-                    )
-                }
+        // 两层同样的图标：底层是普通颜色，上层是强调色、只露出气泡盖住的部分。
+        // 气泡滑过时图标颜色随之连续“流”过去，而不是到一半突然跳色；整个过程只走绘制阶段，不重组
+        TabRow(
+            items,
+            content.copy(alpha = 0.75f),
+            Modifier.fillMaxSize().drawWithContent {
+                if (!showPill) { drawContent(); return@drawWithContent }
+                val (l, r) = pillSpan()
+                clipRect(left = l, right = r, clipOp = androidx.compose.ui.graphics.ClipOp.Difference) { this@drawWithContent.drawContent() }
+            },
+        )
+        if (showPill) {
+            TabRow(
+                items,
+                accent,
+                Modifier.fillMaxSize().drawWithContent {
+                    val (l, r) = pillSpan()
+                    clipRect(left = l, right = r) { this@drawWithContent.drawContent() }
+                },
+            )
+        }
+        }
+    }
+}
+
+@Composable
+private fun TabRow(items: List<TabItem>, color: Color, modifier: Modifier) {
+    Row(modifier) {
+        items.forEach { item ->
+            Column(
+                Modifier.weight(1f).fillMaxHeight(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
+            ) {
+                Icon(item.icon, item.label, tint = color, modifier = Modifier.size(24.dp))
+                Text(item.label, fontSize = 11.sp, fontWeight = FontWeight.Medium, color = color)
             }
         }
+    }
+}
+
+/**
+ * 逐帧积分的弹簧：目标可以随时改，位置和速度始终连续。
+ * 只在离目标还远时跑帧循环，停稳后挂起，不白耗电。
+ */
+class SpringFollower(initial: Float) {
+    var value by androidx.compose.runtime.mutableFloatStateOf(initial)
+        private set
+    var velocity by androidx.compose.runtime.mutableFloatStateOf(0f)
+        private set
+    private var target by androidx.compose.runtime.mutableFloatStateOf(initial)
+    private var stiffness = SETTLE_K
+    private var zeta = SETTLE_ZETA
+
+    fun moveTo(t: Float, k: Float, dampingRatio: Float) {
+        stiffness = k; zeta = dampingRatio; target = t
+    }
+
+    suspend fun run() {
+        androidx.compose.runtime.snapshotFlow { target }.collect {
+            var last = 0L
+            while (true) {
+                val settled = androidx.compose.runtime.withFrameNanos { now ->
+                    val dt = if (last == 0L) 1f / 120f else ((now - last) / 1e9f).coerceIn(0f, 0.05f)
+                    last = now
+                    // 小步长半隐式欧拉，刚度再高也稳定
+                    var remaining = dt
+                    var x = value; var v = velocity
+                    val c = 2f * zeta * kotlin.math.sqrt(stiffness)
+                    while (remaining > 0f) {
+                        val h = minOf(remaining, 0.004f)
+                        v += (stiffness * (target - x) - c * v) * h
+                        x += v * h
+                        remaining -= h
+                    }
+                    val done = abs(target - x) < 0.0008f && abs(v) < 0.02f
+                    if (done) { value = target; velocity = 0f } else { value = x; velocity = v }
+                    done
+                }
+                if (settled) break
+            }
         }
+    }
+
+    companion object {
+        /** 跟手：够硬、几乎不回弹，略带一点拖尾 */
+        const val DRAG_K = 700f
+        const val DRAG_ZETA = 0.92f
+        /** 吸附 / 切换：柔一些，带一点点回弹 */
+        const val SETTLE_K = 320f
+        const val SETTLE_ZETA = 0.72f
     }
 }
 
