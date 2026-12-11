@@ -210,8 +210,11 @@ fun KlangApp(
 
     // 播放页自己处理返回手势（跟手缩小）；这里只兜底“播放页标记为打开但没有歌”的情况
     BackHandler(enabled = nowPlayingOpen && player.song == null) { nowPlayingOpen = false }
-    // 预见式返回：手势过程中，当前页跟着手指向右滑开，下面露出上一页；松手完成返回，取消则弹回
-    androidx.activity.compose.PredictiveBackHandler(enabled = !nowPlayingOpen && stack.isNotEmpty()) { progress ->
+    // 预见式返回：手势过程中，当前页跟着手指向右滑开，下面露出上一页；松手完成返回，取消则弹回。
+    // 设置里关掉后改用普通返回：松手才返回，页面走正常的切换动画
+    val predictiveBack by vm.settings.predictiveBack.flow.collectAsStateWithLifecycle()
+    BackHandler(enabled = !predictiveBack && !nowPlayingOpen && stack.isNotEmpty()) { pop() }
+    androidx.activity.compose.PredictiveBackHandler(enabled = predictiveBack && !nowPlayingOpen && stack.isNotEmpty()) { progress ->
         val prev = Dest(stack.size - 1, stack.getOrNull(stack.size - 2), tab)
         try {
             progress.collect { e -> navState.seekTo(e.progress, targetState = prev) }

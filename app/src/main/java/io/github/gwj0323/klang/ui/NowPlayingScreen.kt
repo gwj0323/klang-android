@@ -136,7 +136,9 @@ fun NowPlayingScreen(
     // 预见式返回：返回手势过程中整页跟着进度缩小、下移、变圆角，露出后面的页面；松手收起，取消则弹回
     val backProgress = remember { androidx.compose.animation.core.Animatable(0f) }
     val backEdge = remember { mutableStateOf(0) } // 0 左边缘 / 1 右边缘
-    androidx.activity.compose.PredictiveBackHandler { events ->
+    val predictiveBack by vm.settings.predictiveBack.flow.collectAsStateWithLifecycle()
+    androidx.activity.compose.BackHandler(enabled = !predictiveBack) { onCollapse() }
+    androidx.activity.compose.PredictiveBackHandler(enabled = predictiveBack) { events ->
         try {
             events.collect { e ->
                 backEdge.value = e.swipeEdge

@@ -210,7 +210,7 @@ private fun ProfileHeader(ne: NeteaseAccount?, qq: QQAccount?, bili: BiliAccount
     }
 }
 
-/** 平台图标：已登录用平台色并带对勾角标；未登录是灰色带“+”，点一下去登录。 */
+/** 平台图标：已登录是平台色实心圆底 + 白色图形，带对勾角标；未登录是灰色带“+”，点一下去登录。 */
 @Composable
 private fun ServiceIcon(source: SongSource, connected: Boolean, onLogin: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
@@ -226,29 +226,29 @@ private fun ServiceIcon(source: SongSource, connected: Boolean, onLogin: () -> U
                 .size(44.dp)
                 .align(Alignment.Center)
                 .clip(CircleShape)
-                .background(if (connected) tint.copy(alpha = 0.18f) else scheme.surface.copy(alpha = 0.45f)),
+                .background(if (connected) tint else scheme.surface.copy(alpha = 0.45f)),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 ServiceIcons.of(source)!!,
                 if (connected) "$name 已登录" else "登录$name",
-                tint = if (connected) tint else scheme.onPrimaryContainer.copy(alpha = 0.5f),
-                modifier = Modifier.size(24.dp),
+                tint = if (connected) Color.White else scheme.onPrimaryContainer.copy(alpha = 0.5f),
+                modifier = Modifier.size(28.dp),
             )
         }
-        // 角标
+        // 角标：已登录是白底对勾（压在平台色圆底上更清楚），未登录是灰底加号
         Box(
             Modifier
                 .align(Alignment.BottomEnd)
                 .size(18.dp)
                 .clip(CircleShape)
-                .background(if (connected) tint else scheme.onPrimaryContainer.copy(alpha = 0.55f)),
+                .background(if (connected) Color.White else scheme.onPrimaryContainer.copy(alpha = 0.55f)),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 if (connected) Icons.Default.Check else Icons.Default.Add,
                 null,
-                tint = Color.White,
+                tint = if (connected) tint else Color.White,
                 modifier = Modifier.size(12.dp),
             )
         }

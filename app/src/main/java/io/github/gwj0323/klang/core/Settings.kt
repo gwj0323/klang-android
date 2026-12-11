@@ -57,6 +57,9 @@ class Settings(context: Context) {
     /** 操作触感反馈。 */
     val haptics = bool("haptics", true)
 
+    /** 预见式返回：返回手势时页面跟着手指滑开 / 缩小，露出上一页；关闭后松手直接返回，没有跟手动画。 */
+    val predictiveBack = bool("predictive_back", true)
+
     /** 界面强调色跟随当前歌曲封面。 */
     val coverTheme = bool("cover_theme", true)
 

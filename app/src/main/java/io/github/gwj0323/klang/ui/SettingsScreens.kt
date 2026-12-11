@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.AllInclusive
 import androidx.compose.material.icons.outlined.BlurOn
 import androidx.compose.material.icons.outlined.BugReport
@@ -430,6 +431,7 @@ private fun AppearancePage(settings: Settings) {
     val coverTheme by settings.coverTheme.flow.collectAsStateWithLifecycle()
     val glass by settings.liquidGlass.flow.collectAsStateWithLifecycle()
     val haptics by settings.haptics.flow.collectAsStateWithLifecycle()
+    val predictiveBack by settings.predictiveBack.flow.collectAsStateWithLifecycle()
     var themeDialog by remember { mutableStateOf(false) }
     val themeModes = listOf("system" to "跟随系统", "light" to "浅色", "dark" to "深色")
     Column {
@@ -442,7 +444,8 @@ private fun AppearancePage(settings: Settings) {
         SwitchRow(2, 3, "液态玻璃导航栏", Icons.Outlined.BlurOn, Color(0xFF0090FF), glass, "关闭后底栏改用普通底色，更省电") { settings.liquidGlass.value = it }
 
         GroupHeader("交互")
-        SwitchRow(0, 1, "触感反馈", Icons.Outlined.Vibration, Color(0xFFF76B15), haptics, "切歌、拖动进度、点按按钮时轻微振动") { settings.haptics.value = it }
+        SwitchRow(0, 2, "触感反馈", Icons.Outlined.Vibration, Color(0xFFF76B15), haptics, "切歌、拖动进度、点按按钮时轻微振动") { settings.haptics.value = it }
+        SwitchRow(1, 2, "预见式返回", Icons.AutoMirrored.Outlined.ArrowBack, Color(0xFF12A594), predictiveBack, "返回手势时页面跟手滑开，可预览上一页") { settings.predictiveBack.value = it }
     }
     if (themeDialog) {
         ChoiceSheet(
