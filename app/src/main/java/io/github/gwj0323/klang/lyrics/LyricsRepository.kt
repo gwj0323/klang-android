@@ -101,14 +101,15 @@ class LyricsRepository(context: Context, private val graph: AppGraph) {
         if (!file.isFile) return null
         return runCatching {
             val o = JSONObject(file.readText())
-            LyricBundle(o.optString("lrc"), o.optString("trans"), o.optString("roma"))
+            // 旧缓存没有 words：那时逐字歌词直接写在 lrc 里，解析时会自动识别
+            LyricBundle(o.optString("lrc"), o.optString("trans"), o.optString("roma"), o.optString("words"))
         }.getOrNull()?.takeIf { !it.isEmpty }
     }
 
     private fun writeCache(file: File, b: LyricBundle) {
         runCatching {
             cacheDir.mkdirs()
-            file.writeText(JSONObject().put("lrc", b.lrc).put("trans", b.trans).put("roma", b.roma).toString())
+            file.writeText(JSONObject().put("lrc", b.lrc).put("trans", b.trans).put("roma", b.roma).put("words", b.words).toString())
         }
     }
 

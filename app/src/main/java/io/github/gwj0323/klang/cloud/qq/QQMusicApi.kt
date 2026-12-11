@@ -119,7 +119,8 @@ class QQMusicApi(
     }
 
     suspend fun pollQr(key: String): QrPoll = withContext(Dispatchers.IO) {
-        val (status, msg) = runCatching { client.pollQr(key) }.getOrElse { return@withContext QrPoll(QrState.Error, it.message.orEmpty()) }
+        val (status, msg) = runCatching { client.pollQr(key) }
+            .getOrElse { return@withContext QrPoll(QrState.Error, it.message.orEmpty(), transient = true) }
         when (status) {
             QQMusicClient.QrStatus.Waiting -> QrPoll(QrState.Waiting, msg)
             QQMusicClient.QrStatus.Scanned -> QrPoll(QrState.Scanned, msg)
@@ -130,7 +131,8 @@ class QQMusicApi(
                 saveSession()
                 QrPoll(QrState.Success)
             }
-            QQMusicClient.QrStatus.Error -> QrPoll(QrState.Error, msg)
+            // 没有说明文字的错误基本是返回内容没解析出来（网络抖动），继续轮询
+            QQMusicClient.QrStatus.Error -> QrPoll(QrState.Error, msg, transient = msg.isBlank())
         }
     }
 

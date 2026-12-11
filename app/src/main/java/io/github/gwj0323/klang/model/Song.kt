@@ -239,9 +239,12 @@ data class ArtistPage(val artist: Artist, val hotSongs: List<Song>, val albums: 
 /** 专辑页：专辑信息 + 曲目。 */
 data class AlbumPage(val album: Album, val songs: List<Song>)
 
-/** 歌词三件套：主歌词（LRC / 增强 LRC）、翻译、罗马音。 */
-data class LyricBundle(val lrc: String, val trans: String = "", val roma: String = "") {
-    val isEmpty: Boolean get() = lrc.isBlank()
+/**
+ * 歌词：普通逐行歌词（LRC）、翻译、罗马音，外加可选的逐字时间（增强 LRC 格式，单独一份）。
+ * 逐字歌词只是叠加在普通歌词上的“附加信息”：普通歌词始终完整保留，关掉逐字或逐字对不上时照常显示。
+ */
+data class LyricBundle(val lrc: String, val trans: String = "", val roma: String = "", val words: String = "") {
+    val isEmpty: Boolean get() = lrc.isBlank() && words.isBlank()
 
     companion object {
         val EMPTY = LyricBundle("")

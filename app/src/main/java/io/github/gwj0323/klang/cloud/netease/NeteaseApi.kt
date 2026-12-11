@@ -147,7 +147,8 @@ class NeteaseApi(
     /** 网易云的返回码：800 过期，801 等待扫码，802 待确认，803 成功。 */
     suspend fun pollQr(key: String): QrPoll {
         val res = runCatching { call("/weapi/login/qrcode/client/login", JSONObject().put("key", key).put("type", 1)) }
-            .getOrElse { return QrPoll(QrState.Error, it.message.orEmpty()) }
+            .getOrElse { return QrPoll(QrState.Error, it.message.orEmpty(), transient = true) }
+            ?: return QrPoll(QrState.Error, "网络不稳定", transient = true)
         val msg = res.str("message").orEmpty()
         return when (res?.optInt("code") ?: -1) {
             801 -> QrPoll(QrState.Waiting, msg)
@@ -562,7 +563,7 @@ class NeteaseApi(
 
     // ---------------- 歌词 ----------------
 
-    /** 歌词：优先逐字歌词（yrc，转成增强 LRC），同时返回翻译与罗马音。 */
+    /** 歌词：普通 LRC、翻译、罗马音，逐字歌词（yrc，转成增强 LRC）单独放在 words 里，不覆盖普通歌词。 */
     suspend fun lyrics(id: String): LyricBundle {
         val res = call(
             "/weapi/song/lyric/v1",
@@ -570,10 +571,10 @@ class NeteaseApi(
                 .put("kv", 0).put("yv", 0).put("ytv", 0).put("yrv", 0),
         )
         if (!res.ok()) return LyricBundle.EMPTY
-        var lrc = res.obj("lrc").str("lyric").orEmpty()
+        val lrc = res.obj("lrc").str("lyric").orEmpty()
         val yrc = res.obj("yrc").str("lyric").orEmpty()
-        if (yrc.isNotEmpty()) yrcToEnhancedLrc(yrc).takeIf { it.isNotEmpty() }?.let { lrc = it }
-        return LyricBundle(lrc, res.obj("tlyric").str("lyric").orEmpty(), res.obj("romalrc").str("lyric").orEmpty())
+        val words = if (yrc.isNotEmpty()) yrcToEnhancedLrc(yrc) else ""
+        return LyricBundle(lrc, res.obj("tlyric").str("lyric").orEmpty(), res.obj("romalrc").str("lyric").orEmpty(), words)
     }
 
     // ---------------- 评论 / 私人 FM ----------------

@@ -21,6 +21,8 @@ import io.github.gwj0323.klang.model.Song
 import io.github.gwj0323.klang.model.SongSource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import android.os.SystemClock
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -68,6 +70,12 @@ data class QrUi(
     val state: QrState = QrState.Waiting,
     val message: String = "",
     val loading: Boolean = true,
+    /** 本张二维码预计失效的时间（elapsedRealtime 毫秒）；0 = 未知。 */
+    val expiresAt: Long = 0L,
+    /** 本次登录里已经自动换过几张二维码。 */
+    val autoRefreshes: Int = 0,
+    /** 网络不稳：最近几次查询失败，但还在重试。 */
+    val unstable: Boolean = false,
 )
 
 /** 云端：账号、首页推荐与歌单、搜索、歌单详情、扫码登录。 */
@@ -467,38 +475,116 @@ class CloudViewModel(app: Application) : AndroidViewModel(app) {
     val qr: StateFlow<QrUi?> = _qr.asStateFlow()
     private var qrJob: Job? = null
 
-    /** source = 网易云 / QQ 音乐；mode：QQ 音乐用 "wx" / "qq"。 */
-    fun startQr(source: SongSource, mode: String = "app") {
+    /**
+     * 扫码登录。source = 网易云 / QQ 音乐 / B 站；mode：QQ 音乐用 "wx" / "qq"。
+     *
+     * 有效性：除了服务端返回“已过期”，本地也按各平台二维码的有效期计时，到点没扫就当过期
+     * （有的平台过期后只是一直返回“等待扫码”，光靠服务端判断会让用户对着一张废码扫半天）。
+     * 过期后自动换一张新码，最多连续自动换 [MAX_AUTO_REFRESH] 次（避免页面一直开着无限请求），
+     * 之后停在“已过期”，点二维码或“刷新”按钮手动换。已扫码待确认时不自动换，等手机上的操作。
+     * 网络抖动不算失败：连续失败 [MAX_POLL_FAILURES] 次才报错。
+     */
+    fun startQr(source: SongSource, mode: String = "app") = runQr(source, mode, autoRefreshes = 0)
+
+    /** 手动刷新：重新计自动刷新次数。 */
+    fun refreshQr() {
+        val q = _qr.value ?: return
+        runQr(q.source, q.mode, autoRefreshes = 0)
+    }
+
+    private fun runQr(source: SongSource, mode: String, autoRefreshes: Int) {
         qrJob?.cancel()
-        _qr.value = QrUi(source, mode)
+        // 换码时保留旧图（盖一层加载中），页面不会闪成空白
+        val old = _qr.value?.takeIf { it.source == source && it.mode == mode }?.image
+        _qr.value = QrUi(source, mode, image = old, loading = true, autoRefreshes = autoRefreshes)
         qrJob = viewModelScope.launch {
-            val code: QrCode? = runCatching {
-                when (source) {
-                    SongSource.NETEASE -> netease.createQr()
-                    SongSource.BILIBILI -> bili.createQr()
-                    else -> qq.createQr(mode)
-                }
-            }.getOrNull()
-            if (code == null) {
-                _qr.value = QrUi(source, mode, state = QrState.Error, message = "获取二维码失败，请检查网络", loading = false)
-                return@launch
-            }
-            val bmp = withContext(Dispatchers.Default) {
-                code.image?.let { BitmapFactory.decodeByteArray(it, 0, it.size) } ?: code.content?.let(::renderQr)
-            }
-            _qr.value = QrUi(source, mode, bmp, QrState.Waiting, loading = false)
+            var refreshes = autoRefreshes
             while (isActive) {
-                // 微信是长轮询（服务端会挂起），其余每 2 秒查一次
-                if (!(source == SongSource.QQ && mode == "wx")) delay(2000)
-                val r = when (source) {
-                    SongSource.NETEASE -> netease.pollQr(code.key)
-                    SongSource.BILIBILI -> bili.pollQr(code.key)
-                    else -> qq.pollQr(code.key)
+                val code: QrCode? = withRetry {
+                    when (source) {
+                        SongSource.NETEASE -> netease.createQr()
+                        SongSource.BILIBILI -> bili.createQr()
+                        else -> qq.createQr(mode)
+                    }
                 }
-                _qr.update { it?.copy(state = r.state, message = r.message) }
-                if (r.state == QrState.Success || r.state == QrState.Expired || r.state == QrState.Error) break
+                if (code == null) {
+                    _qr.value = QrUi(source, mode, state = QrState.Error, message = "获取二维码失败，请检查网络", loading = false, autoRefreshes = refreshes)
+                    return@launch
+                }
+                val bmp = withContext(Dispatchers.Default) {
+                    code.image?.let { BitmapFactory.decodeByteArray(it, 0, it.size) } ?: code.content?.let(::renderQr)
+                }
+                if (bmp == null) {
+                    _qr.value = QrUi(source, mode, state = QrState.Error, message = "二维码图片无法显示", loading = false, autoRefreshes = refreshes)
+                    return@launch
+                }
+                val expiresAt = SystemClock.elapsedRealtime() + qrLifetimeMs(source, mode)
+                _qr.value = QrUi(source, mode, bmp, QrState.Waiting, loading = false, expiresAt = expiresAt, autoRefreshes = refreshes)
+
+                when (pollUntilDone(source, mode, code.key, expiresAt)) {
+                    QrState.Expired -> {
+                        if (refreshes >= MAX_AUTO_REFRESH) {
+                            _qr.update { it?.copy(state = QrState.Expired, message = "", unstable = false) }
+                            return@launch
+                        }
+                        refreshes++
+                        _qr.update { it?.copy(loading = true, message = "二维码已过期，正在换一张…") }
+                    }
+                    else -> return@launch // 成功 / 失败：状态已经写进 _qr
+                }
             }
         }
+    }
+
+    /** 轮询一张码直到有结果；返回最终状态（Expired 表示需要换码）。 */
+    private suspend fun pollUntilDone(source: SongSource, mode: String, key: String, expiresAt: Long): QrState {
+        var failures = 0
+        var scanned = false
+        // 微信是长轮询（服务端会挂起约 25 秒），其余每 2 秒查一次
+        val longPoll = source == SongSource.QQ && mode == "wx"
+        while (currentCoroutineContext().isActive) {
+            if (!longPoll) delay(2000)
+            // 本地计时到点：没扫码就直接换；已扫码再给 30 秒等手机确认
+            val now = SystemClock.elapsedRealtime()
+            if (now >= expiresAt && (!scanned || now >= expiresAt + 30_000)) return QrState.Expired
+            val r = when (source) {
+                SongSource.NETEASE -> netease.pollQr(key)
+                SongSource.BILIBILI -> bili.pollQr(key)
+                else -> qq.pollQr(key)
+            }
+            if (r.transient) {
+                failures++
+                if (failures >= MAX_POLL_FAILURES) {
+                    _qr.update { it?.copy(state = QrState.Error, message = "网络连接失败，请检查网络后刷新", unstable = false) }
+                    return QrState.Error
+                }
+                _qr.update { it?.copy(unstable = true) }
+                if (longPoll) delay(2000)
+                continue
+            }
+            failures = 0
+            if (r.state == QrState.Scanned) scanned = true
+            if (r.state == QrState.Expired) return QrState.Expired
+            _qr.update { it?.copy(state = r.state, message = r.message, unstable = false) }
+            if (r.state == QrState.Success || r.state == QrState.Error) return r.state
+        }
+        return QrState.Error
+    }
+
+    private suspend fun <T> withRetry(block: suspend () -> T?): T? {
+        repeat(3) { attempt ->
+            runCatching { block() }.getOrNull()?.let { return it }
+            if (attempt < 2) delay(800L * (attempt + 1))
+        }
+        return null
+    }
+
+    /** 各平台二维码的有效期（略短于官方值，宁可早一点换码，也不让用户扫到已失效的码）。 */
+    private fun qrLifetimeMs(source: SongSource, mode: String): Long = when (source) {
+        SongSource.BILIBILI -> 170_000L // 官方 180 秒
+        SongSource.NETEASE -> 170_000L // 约 3 分钟
+        SongSource.QQ -> if (mode == "wx") 280_000L else 110_000L // 微信约 5 分钟，QQ 约 2 分钟
+        SongSource.LOCAL -> 120_000L
     }
 
     fun cancelQr() {
@@ -516,6 +602,13 @@ class CloudViewModel(app: Application) : AndroidViewModel(app) {
             SongSource.LOCAL -> Unit
         }
         viewModelScope.launch { cache.clear(source) }
+    }
+
+    private companion object {
+        /** 一次登录里最多自动换几张码（约 10 分钟），之后等用户手动刷新。 */
+        const val MAX_AUTO_REFRESH = 3
+        /** 连续几次网络失败才算登录失败。 */
+        const val MAX_POLL_FAILURES = 5
     }
 
     private fun renderQr(content: String): Bitmap {

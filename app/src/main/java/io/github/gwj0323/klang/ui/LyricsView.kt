@@ -1,8 +1,6 @@
 package io.github.gwj0323.klang.ui
 
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
@@ -12,7 +10,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -30,14 +27,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.gwj0323.klang.LyricsState
@@ -189,7 +181,7 @@ private fun SyncedLyrics(
                         .combinedClickable(onClick = { onSeek(line.timeMs) }, onLongClick = { onAlign(line) })
                         .padding(vertical = 10.dp, horizontal = 4.dp),
                 ) {
-                    KaraokeText(line, positionMs, isActive)
+                    LyricText(line, positionMs, isActive)
                     if (showTranslation) line.translation?.let {
                         Text(it, style = MaterialTheme.typography.bodyLarge, color = Color.White.copy(alpha = 0.85f), modifier = Modifier.padding(top = 4.dp))
                     }
@@ -205,77 +197,15 @@ private fun SyncedLyrics(
 private val lyricStyle = TextStyle(fontSize = 26.sp, fontWeight = FontWeight.Bold, lineHeight = 34.sp)
 
 /**
- * 一行歌词：有逐字时间时，已唱部分逐字点亮（字内按时间平滑推进）。
- * 逐字行不论是否当前行都用同一种画法，只让“未唱部分”的亮度渐变：
- * 以前当前行和其他行用两种组件，换句瞬间整行先变暗再点亮，看起来就是闪一下。
+ * 一行歌词的主文字。普通行就是一段文字（逐行歌词，靠整行的透明度 / 缩放表示当前行）；
+ * 带逐字时间的行交给 [KaraokeLine] 逐字点亮。两条路径互不影响：关掉逐字歌词时 words 为空，一律走普通文字。
  */
 @Composable
-private fun KaraokeText(line: LyricLine, positionMs: Long, isActive: Boolean) {
-    val words = line.words
-    if (words.isNullOrEmpty()) {
+private fun LyricText(line: LyricLine, positionMs: Long, isActive: Boolean) {
+    if (line.words.isNullOrEmpty()) {
         Text(line.text, style = lyricStyle, color = Color.White)
-        return
-    }
-    val unlitAlpha by animateFloatAsState(if (isActive) 0.38f else 1f, Motion.emphasized(420), label = "unlit")
-    val measurer = rememberTextMeasurer()
-    val density = LocalDensity.current
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val widthPx = constraints.maxWidth
-        val layout = remember(line.text, widthPx) {
-            measurer.measure(line.text, lyricStyle, constraints = Constraints(maxWidth = widthPx))
-        }
-        // 每个字在整行文本里的起止下标（解析时整行做过 trim，扣掉开头被去掉的空白）
-        val spans = remember(line) {
-            val full = words.joinToString("") { it.text }
-            val lead = full.length - full.trimStart().length
-            var acc = -lead
-            words.map { w ->
-                val s = acc.coerceIn(0, line.text.length)
-                acc += w.text.length
-                s to acc.coerceIn(0, line.text.length)
-            }
-        }
-        val h = with(density) { layout.size.height.toDp() }
-        Canvas(Modifier.fillMaxWidth().size(width = maxWidth, height = h)) {
-            drawText(layout, color = Color.White.copy(alpha = unlitAlpha))
-            if (unlitAlpha >= 0.999f) return@Canvas // 非当前行：整行白色，不用再叠点亮部分
-            // 找到正在唱的字：之前的字全亮，这个字按时间比例点亮一部分
-            var doneChar = 0
-            for ((i, w) in words.withIndex()) {
-                val (s, e) = spans[i]
-                if (positionMs >= w.endMs) {
-                    doneChar = e
-                } else if (positionMs >= w.startMs) {
-                    val p = ((positionMs - w.startMs).toFloat() / (w.endMs - w.startMs).coerceAtLeast(1)).coerceIn(0f, 1f)
-                    val lineIdx = layout.getLineForOffset(s)
-                    val xs = layout.getHorizontalPosition(s, true)
-                    val xe = if (e > s && layout.getLineForOffset(e - 1) == lineIdx) layout.getHorizontalPosition(e, true) else layout.getLineRight(lineIdx)
-                    drawLitUpTo(layout, lineIdx, xs + (xe - xs) * p)
-                    return@Canvas
-                } else break
-            }
-            if (doneChar > 0) {
-                val lineIdx = layout.getLineForOffset(doneChar - 1)
-                val x = if (doneChar < line.text.length && layout.getLineForOffset(doneChar) == lineIdx) {
-                    layout.getHorizontalPosition(doneChar, true)
-                } else layout.getLineRight(lineIdx)
-                drawLitUpTo(layout, lineIdx, x)
-            }
-        }
+    } else {
+        KaraokeLine(line, positionMs, isActive, lyricStyle)
     }
 }
 
-/** 把第 0..lineIdx-1 行整行点亮，第 lineIdx 行点亮到 x 为止。 */
-private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawLitUpTo(
-    layout: androidx.compose.ui.text.TextLayoutResult,
-    lineIdx: Int,
-    x: Float,
-) {
-    for (l in 0..lineIdx.coerceAtMost(layout.lineCount - 1)) {
-        val left = layout.getLineLeft(l)
-        val right = if (l < lineIdx) layout.getLineRight(l) else x
-        clipRect(left = left, top = layout.getLineTop(l), right = right, bottom = layout.getLineBottom(l)) {
-            drawText(layout, color = Color.White)
-        }
-    }
-}

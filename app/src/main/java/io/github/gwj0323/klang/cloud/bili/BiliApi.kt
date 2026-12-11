@@ -248,7 +248,7 @@ class BiliApi(
     suspend fun pollQr(key: String): QrPoll = withContext(Dispatchers.IO) {
         val d = runCatching {
             getBlocking("https://passport.bilibili.com/x/passport-login/web/qrcode/poll", mapOf("qrcode_key" to key)).obj("data")
-        }.getOrElse { return@withContext QrPoll(QrState.Error, it.message.orEmpty()) }
+        }.getOrElse { return@withContext QrPoll(QrState.Error, it.message.orEmpty(), transient = true) }
         when (d.int("code", -1)) {
             0 -> {
                 // Cookie 一般已经通过 Set-Cookie 拿到；保险起见再从跳转地址的参数里补一次

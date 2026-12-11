@@ -29,6 +29,8 @@ class Settings(context: Context) {
 
     /** 歌词显示翻译 / 罗马音。 */
     val showTranslation = bool("lyrics_translation", true)
+    /** 逐字歌词：有逐字时间的歌按字点亮；关掉后所有歌都按普通逐行歌词显示。 */
+    val wordLyrics = bool("lyrics_word", true)
     val showRoma = bool("lyrics_roma", false)
 
     /** 网易云账号资料（凭据本身在 SecureStore）。 */

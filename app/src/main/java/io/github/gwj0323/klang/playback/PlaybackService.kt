@@ -249,7 +249,8 @@ class PlaybackService : MediaLibraryService() {
                     lyricPlayer?.setLine(null)
                     val bundle = runCatching { graph.lyrics.load(song, graph.settings.onlineLyrics.value) }.getOrNull()
                     if (loadedKey != song.key) continue
-                    lines = bundle?.let { LrcParser.parseBundle(it) }.orEmpty()
+                    // 通知栏只显示整行文字，用不到逐字时间
+                lines = bundle?.let { LrcParser.parseBundle(it, wordByWord = false) }.orEmpty()
                     offset = graph.lyrics.offsetMs(song)
                 }
                 if (lines.isNotEmpty() && player.isPlaying) {

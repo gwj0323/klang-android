@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.guava.await
@@ -655,9 +656,25 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _lyrics.value = LyricsState.Loading
         lyricsJob = viewModelScope.launch {
             val bundle = g.lyrics.load(song, settings.onlineLyrics.value)
-            val lines = bundle?.let(LrcParser::parseBundle).orEmpty()
-            _lyrics.value = if (lines.isEmpty()) LyricsState.NotFound
-            else LyricsState.Ready(lines, lines.any { !it.words.isNullOrEmpty() })
+            lyricsBundle = bundle
+            publishLyrics(bundle)
+        }
+    }
+
+    /** 当前歌的原始歌词：切换“逐字歌词”开关时直接重新解析，不用重新下载。 */
+    private var lyricsBundle: io.github.gwj0323.klang.model.LyricBundle? = null
+
+    private fun publishLyrics(bundle: io.github.gwj0323.klang.model.LyricBundle?) {
+        val lines = bundle?.let { LrcParser.parseBundle(it, settings.wordLyrics.value) }.orEmpty()
+        _lyrics.value = if (lines.isEmpty()) LyricsState.NotFound
+        else LyricsState.Ready(lines, lines.any { !it.words.isNullOrEmpty() })
+    }
+
+    init {
+        viewModelScope.launch {
+            settings.wordLyrics.flow.drop(1).collect {
+                if (_lyrics.value is LyricsState.Ready) publishLyrics(lyricsBundle)
+            }
         }
     }
 

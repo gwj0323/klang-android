@@ -12,8 +12,8 @@ android {
         applicationId = "io.github.gwj0323.klang"
         minSdk = 29
         targetSdk = 37
-        versionCode = 29
-        versionName = "0.8.1"
+        versionCode = 30
+        versionName = "0.8.2"
     }
 
     buildTypes {
@@ -42,6 +42,7 @@ android {
     }
 
     testOptions {
+        unitTests.isReturnDefaultValues = true
         unitTests.all { it.systemProperty("probe", project.findProperty("probe") ?: "false") }
     }
 }

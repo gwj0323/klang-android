@@ -29,6 +29,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AllInclusive
 import androidx.compose.material.icons.filled.BugReport
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.SystemUpdate
@@ -139,10 +140,20 @@ fun LoginContent(cloud: CloudViewModel, source: SongSource, contentPadding: Padd
     var cookieDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(source, mode) { cloud.startQr(source, mode) }
+    // 离开登录页就停止轮询（以前返回后还在后台一直查）
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { cloud.cancelQr() } }
     LaunchedEffect(qr?.state) {
         if (qr?.state == QrState.Success) {
             cloud.cancelQr()
             onDone()
+        }
+    }
+    // 倒计时：每秒刷新一次剩余时间
+    var now by remember { androidx.compose.runtime.mutableLongStateOf(android.os.SystemClock.elapsedRealtime()) }
+    LaunchedEffect(qr?.expiresAt) {
+        while (true) {
+            now = android.os.SystemClock.elapsedRealtime()
+            kotlinx.coroutines.delay(1000)
         }
     }
 
@@ -163,15 +174,44 @@ fun LoginContent(cloud: CloudViewModel, source: SongSource, contentPadding: Padd
             Spacer(Modifier.height(24.dp))
         }
 
+        val q = qr
+        val busy = q == null || q.loading
+        val canRefresh = !busy && q?.state != QrState.Success
         Box(
-            Modifier.size(260.dp).background(Color.White, RoundedCornerShape(16.dp)).padding(12.dp),
+            Modifier
+                .size(260.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(Color.White)
+                // 点二维码也能刷新（过期 / 出错时最常用）
+                .clickable(enabled = canRefresh) { cloud.refreshQr() },
             contentAlignment = Alignment.Center,
         ) {
-            val q = qr
-            when {
-                q == null || q.loading -> LoadingBox(Modifier.fillMaxSize())
-                q.image != null -> Image(q.image.asImageBitmap(), contentDescription = "二维码", modifier = Modifier.fillMaxSize())
-                else -> Text("二维码获取失败", color = Color.Black)
+            if (q?.image != null) {
+                Image(q.image.asImageBitmap(), contentDescription = "二维码", modifier = Modifier.fillMaxSize().padding(12.dp))
+            } else if (!busy) {
+                Text("二维码获取失败", color = Color.Black)
+            }
+            // 状态蒙层：换码中 / 已扫码 / 已过期 / 出错
+            val overlay: Pair<androidx.compose.ui.graphics.vector.ImageVector?, String>? = when {
+                busy -> null to ""
+                q?.state == QrState.Scanned -> Icons.Default.CheckCircle to "已扫码\n请在手机上确认"
+                q?.state == QrState.Expired -> Icons.Default.Refresh to "二维码已过期\n点击刷新"
+                q?.state == QrState.Error -> Icons.Default.Refresh to "点击重试"
+                else -> null
+            }
+            if (overlay != null) {
+                Box(
+                    Modifier.fillMaxSize().background(Color.White.copy(alpha = if (busy) 0.75f else 0.9f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (busy) {
+                        androidx.compose.material3.CircularProgressIndicator(color = Color(0xFF3A3F4B))
+                    } else Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        overlay.first?.let { Icon(it, null, tint = Color(0xFF3A3F4B), modifier = Modifier.size(44.dp)) }
+                        Spacer(Modifier.height(8.dp))
+                        Text(overlay.second, color = Color(0xFF3A3F4B), style = MaterialTheme.typography.titleSmall, textAlign = TextAlign.Center)
+                    }
+                }
             }
         }
         Spacer(Modifier.height(20.dp))
@@ -180,17 +220,46 @@ fun LoginContent(cloud: CloudViewModel, source: SongSource, contentPadding: Padd
             SongSource.BILIBILI -> "打开哔哩哔哩 App 扫码登录"
             else -> if (mode == "qq") "用手机 QQ 扫码登录" else "用微信扫码登录"
         }
-        val status = when (qr?.state) {
-            QrState.Scanned -> "已扫码，请在手机上确认"
-            QrState.Expired -> "二维码已过期"
-            QrState.Error -> qr?.message?.ifEmpty { "登录失败" } ?: "登录失败"
-            QrState.Success -> "登录成功"
+        val status = when {
+            busy -> q?.message?.ifEmpty { null } ?: "正在获取二维码…"
+            q?.state == QrState.Scanned -> "已扫码，请在手机上确认"
+            q?.state == QrState.Expired -> "二维码已过期"
+            q?.state == QrState.Error -> q.message.ifEmpty { "登录失败" }
+            q?.state == QrState.Success -> "登录成功"
             else -> hint
         }
         Text(status, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+        // 有效期 / 网络状态
+        val sub = when {
+            busy || q == null -> null
+            q.unstable -> "网络不稳定，正在重试…"
+            q.state == QrState.Waiting && q.expiresAt > 0 -> {
+                val left = ((q.expiresAt - now) / 1000).coerceAtLeast(0)
+                // 微信是长轮询，到点后要等这一轮返回才换码，期间显示“即将刷新”而不是停在 0:00
+                if (left == 0L) "二维码即将刷新…"
+                else "二维码 %d:%02d 后自动刷新".format(left / 60, left % 60) + if (q.autoRefreshes > 0) " · 已自动换新" else ""
+            }
+            q.state == QrState.Expired -> "已连续换过 ${q.autoRefreshes} 次，为省流量暂停自动刷新"
+            else -> null
+        }
+        if (sub != null) {
+            Spacer(Modifier.height(6.dp))
+            Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+        }
         Spacer(Modifier.height(12.dp))
-        if (qr?.state == QrState.Expired || qr?.state == QrState.Error) {
-            Button(onClick = { cloud.startQr(source, mode) }) { Text("刷新二维码") }
+        // 手动刷新：一直可用（换码中、登录成功时除外）
+        if (q?.state == QrState.Expired || q?.state == QrState.Error) {
+            Button(onClick = { cloud.refreshQr() }, enabled = canRefresh) {
+                Icon(Icons.Default.Refresh, null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("刷新二维码")
+            }
+        } else {
+            TextButton(onClick = { cloud.refreshQr() }, enabled = canRefresh) {
+                Icon(Icons.Default.Refresh, null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("换一张二维码")
+            }
         }
         if (source == SongSource.NETEASE) {
             Spacer(Modifier.height(8.dp))

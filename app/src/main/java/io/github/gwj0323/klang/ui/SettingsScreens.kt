@@ -401,11 +401,13 @@ private fun LyricsPage(settings: Settings) {
     val notif by settings.lyricsInNotification.flow.collectAsStateWithLifecycle()
     val translation by settings.showTranslation.flow.collectAsStateWithLifecycle()
     val roma by settings.showRoma.flow.collectAsStateWithLifecycle()
+    val wordLyrics by settings.wordLyrics.flow.collectAsStateWithLifecycle()
     val folderName = lrcTree?.let { android.net.Uri.decode(it.lastPathSegment.orEmpty()).substringAfter(':').ifEmpty { "已选择" } }
     Column {
         GroupHeader("显示")
-        SwitchRow(0, 2, "显示翻译", Icons.Outlined.Translate, Color(0xFF0090FF), translation, null) { settings.showTranslation.value = it }
-        SwitchRow(1, 2, "显示罗马音", Icons.Outlined.Translate, Color(0xFF8E4EC6), roma, "日语、韩语歌曲的读音") { settings.showRoma.value = it }
+        SwitchRow(0, 3, "逐字歌词", Icons.Outlined.Lyrics, Color(0xFFE5484D), wordLyrics, "按字点亮演唱进度；关闭后按行显示") { settings.wordLyrics.value = it }
+        SwitchRow(1, 3, "显示翻译", Icons.Outlined.Translate, Color(0xFF0090FF), translation, null) { settings.showTranslation.value = it }
+        SwitchRow(2, 3, "显示罗马音", Icons.Outlined.Translate, Color(0xFF8E4EC6), roma, "日语、韩语歌曲的读音") { settings.showRoma.value = it }
 
         GroupHeader("来源")
         SwitchRow(0, 2, "本地歌曲在线匹配歌词", Icons.Outlined.Subtitles, Color(0xFF30A46C), online, "按歌名和歌手搜索网易云 / QQ 音乐的歌词") { settings.onlineLyrics.value = it }

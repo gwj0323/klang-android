@@ -6,7 +6,8 @@ import org.json.JSONObject
 /** 扫码登录的状态。 */
 enum class QrState { Waiting, Scanned, Expired, Success, Error }
 
-data class QrPoll(val state: QrState, val message: String = "")
+/** 一次轮询的结果。[transient] = 网络抖动这类临时失败：继续轮询，不当成登录失败。 */
+data class QrPoll(val state: QrState, val message: String = "", val transient: Boolean = false)
 
 /** 二维码：要么是一段需要我们自己画成二维码的文本（网易云），要么是平台直接给的图片（QQ / 微信）。 */
 data class QrCode(val key: String, val content: String? = null, val image: ByteArray? = null)

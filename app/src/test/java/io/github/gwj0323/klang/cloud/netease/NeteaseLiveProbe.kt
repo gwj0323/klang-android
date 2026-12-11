@@ -7,6 +7,67 @@ import org.junit.Test
 
 /** 手动联网探测（默认跳过）：gradlew test -Pprobe=true 时才会真的请求网易云。 */
 class NeteaseLiveProbe {
+    /** 逐字歌词：看几首歌的 lyric/v1 返回里有没有 yrc，以及换成 eapi / 新接口是否不同。 */
+    @Test
+    fun wordLyrics() {
+        Assume.assumeTrue(System.getProperty("probe") == "true")
+        val c = NeteaseClient(OkHttpClient())
+        for (id in listOf(186016L, 536622304L, 1409311773L, 2061978961L)) {
+            val e = eapiProbe("/api/song/lyric/v1", JSONObject().put("id", id).put("cp", false).put("tv", 0).put("lv", 0).put("rv", 0)
+                .put("kv", 0).put("yv", 0).put("ytv", 0).put("yrv", 0))
+            println("EAPI $id keys=${e?.keys()?.asSequence()?.toList()} yrc=${e?.optJSONObject("yrc")?.optString("lyric")?.length} code=${e?.optInt("code")}")
+            val q = id.toString()
+            val song = JSONObject().put("name", q)
+            val v1 = c.weapi("/weapi/song/lyric/v1", JSONObject().put("id", id).put("cp", false).put("tv", 0).put("lv", 0).put("rv", 0)
+                .put("kv", 0).put("yv", 0).put("ytv", 0).put("yrv", 0))
+            val v1b = c.weapi("/weapi/song/lyric/v1", JSONObject().put("id", id).put("cp", false).put("tv", -1).put("lv", -1).put("rv", -1)
+                .put("kv", -1).put("yv", -1).put("ytv", -1).put("yrv", -1))
+            println("WL $q id=$id name=${song.optString("name")} keys=${v1?.keys()?.asSequence()?.toList()}")
+            println("   yrc(0)=${v1?.optJSONObject("yrc")?.optString("lyric")?.length} yrc(-1)=${v1b?.optJSONObject("yrc")?.optString("lyric")?.length} keys(-1)=${v1b?.keys()?.asSequence()?.toList()}")
+            println("   sample=${v1b?.optJSONObject("yrc")?.optString("lyric")?.lines()?.firstOrNull { it.startsWith("[") }?.take(160)}")
+        }
+    }
+
+    @Test
+    fun wordLyricsCoverage() {
+        Assume.assumeTrue(System.getProperty("probe") == "true")
+        val c = NeteaseClient(OkHttpClient())
+        val pl = c.weapi("/weapi/v6/playlist/detail", JSONObject().put("id", 3778678).put("n", 30).put("s", 0))
+        val tracks = pl?.optJSONObject("playlist")?.optJSONArray("tracks") ?: return
+        var has = 0
+        for (i in 0 until minOf(30, tracks.length())) {
+            val t = tracks.getJSONObject(i)
+            val r = c.weapi("/weapi/song/lyric/v1", JSONObject().put("id", t.optLong("id")).put("cp", false).put("tv", 0).put("lv", 0).put("rv", 0)
+                .put("kv", 0).put("yv", 0).put("ytv", 0).put("yrv", 0))
+            val y = r?.optJSONObject("yrc")?.optString("lyric").orEmpty().isNotEmpty()
+            if (y) has++
+            println("COV ${if (y) "Y" else "-"} ${t.optString("name")} / ${t.optJSONArray("ar")?.optJSONObject(0)?.optString("name")}")
+            if (!y && i < 4) for (ck in listOf("os=android; appver=9.1.65; channel=netease", "os=osx; appver=3.1.5; channel=netease", "os=iPhone OS; appver=9.0.90")) {
+                val e = eapiProbe("/api/song/lyric/v1", JSONObject().put("id", t.optLong("id")).put("cp", false).put("tv", 0).put("lv", 0).put("rv", 0)
+                    .put("kv", 0).put("yv", 0).put("ytv", 0).put("yrv", 0), ck)
+                println("   [$ck] yrc=${e?.optJSONObject("yrc")?.optString("lyric")?.length} keys=${e?.keys()?.asSequence()?.toList()}")
+            }
+        }
+        println("COVERAGE $has / ${minOf(30, tracks.length())}")
+    }
+
+    private fun eapiProbe(path: String, data: JSONObject, cookie: String = "os=pc; appver=3.0.18.203152; channel=netease"): JSONObject? {
+        val text = data.toString()
+        val digest = java.security.MessageDigest.getInstance("MD5").digest("nobody${path}use${text}md5forencrypt".toByteArray())
+            .joinToString("") { "%02x".format(it) }
+        val plain = "$path-36cd479b6b5-$text-36cd479b6b5-$digest"
+        val cipher = javax.crypto.Cipher.getInstance("AES/ECB/PKCS5Padding")
+        cipher.init(javax.crypto.Cipher.ENCRYPT_MODE, javax.crypto.spec.SecretKeySpec("e82ckenh8dichen8".toByteArray(), "AES"))
+        val params = cipher.doFinal(plain.toByteArray()).joinToString("") { "%02X".format(it) }
+        val req = okhttp3.Request.Builder()
+            .url("https://interface3.music.163.com/e" + path.removePrefix("/"))
+            .post(okhttp3.FormBody.Builder().add("params", params).build())
+            .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36")
+            .header("Cookie", cookie)
+            .build()
+        return OkHttpClient().newCall(req).execute().use { r -> runCatching { JSONObject(r.body.string()) }.getOrNull() }
+    }
+
     @Test
     fun homeEndpoints() {
         Assume.assumeTrue(System.getProperty("probe") == "true")
