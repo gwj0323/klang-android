@@ -77,9 +77,10 @@ fun GlassDock(
 ) {
     val p by animateFloatAsState(if (compact) 1f else 0f, Motion.emphasized(420), label = "dock")
     val hasSong = player.song != null
-    val circle = 64.dp
-    val gap = 10.dp
-    val mini = 60.dp
+    // 标签栏、搜索按钮、迷你播放器同一高度
+    val circle = DockHeight
+    val gap = DockGap
+    val mini = DockHeight
 
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val full = maxWidth

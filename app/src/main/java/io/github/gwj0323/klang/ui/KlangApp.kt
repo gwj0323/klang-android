@@ -484,6 +484,7 @@ fun KlangApp(
                                 onEffects = { stack.add(Screen.Effects) },
                                 downloadCount = downloads.size,
                                 onDownloads = { stack.add(Screen.Downloads) },
+                                onSettings = { stack.add(Screen.Settings) },
                             )
                         }
                     }

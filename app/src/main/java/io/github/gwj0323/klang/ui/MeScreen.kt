@@ -21,7 +21,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.filled.Equalizer
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.History
@@ -77,6 +80,7 @@ fun MeContent(
     onEffects: () -> Unit,
     downloadCount: Int = 0,
     onDownloads: () -> Unit = {},
+    onSettings: () -> Unit = {},
 ) {
     val cloudLists = (neteasePlaylists as? Load.Done)?.value.orEmpty() + (qqPlaylists as? Load.Done)?.value.orEmpty() +
         (biliPlaylists as? Load.Done)?.value.orEmpty()
@@ -107,29 +111,35 @@ fun MeContent(
             }
         }
 
-        item { GroupHeader("资料库") }
-        // 歌单统一放在曲库的“歌单”页，这里只留入口
-        item { GroupRow(0, 6, "本地音乐", icon = Icons.Outlined.LibraryMusic, iconColor = Color(0xFF30A46C), chevron = true, onClick = onLocalMusic) }
+        // 我的音乐：歌和歌单在哪儿（歌单统一放在曲库的“歌单”页，这里只留入口）
+        item { GroupHeader("我的音乐") }
         item {
             GroupRow(
-                1, 6, "歌单", icon = Icons.AutoMirrored.Outlined.QueueMusic, iconColor = Color(0xFFE5484D),
+                0, 4, "歌单", icon = Icons.AutoMirrored.Outlined.QueueMusic, iconColor = Color(0xFFE5484D),
                 value = playlistCount.takeIf { it > 0 }?.let { "$it 个" }, chevron = true, onClick = onPlaylists,
             )
         }
+        item { GroupRow(1, 4, "本地音乐", icon = Icons.Outlined.LibraryMusic, iconColor = Color(0xFF30A46C), chevron = true, onClick = onLocalMusic) }
         item {
             GroupRow(
-                2, 6, "本地收藏", icon = Icons.Outlined.FavoriteBorder, iconColor = Color(0xFFF76B15),
-                value = favorites?.songs?.size?.let { "$it 首" }, chevron = true,
+                2, 4, "本地收藏", icon = Icons.Outlined.FavoriteBorder, iconColor = Color(0xFFF76B15),
+                value = favorites?.songs?.size?.takeIf { it > 0 }?.let { "$it 首" }, chevron = true,
             ) { favorites?.let(onOpenLocalPlaylist) }
         }
         item {
             GroupRow(
-                3, 6, "下载管理", icon = Icons.Outlined.Download, iconColor = Color(0xFF12A594),
+                3, 4, "下载管理", icon = Icons.Outlined.Download, iconColor = Color(0xFF12A594),
                 value = downloadCount.takeIf { it > 0 }?.let { "$it 首" }, chevron = true, onClick = onDownloads,
             )
         }
-        item { GroupRow(4, 6, "听歌统计", icon = Icons.Outlined.Insights, iconColor = Color(0xFF8E4EC6), chevron = true, onClick = onStats) }
-        item { GroupRow(5, 6, "音效与均衡器", icon = Icons.Outlined.Equalizer, iconColor = Color(0xFF0090FF), chevron = true, onClick = onEffects) }
+
+        // 聆听：怎么听、听了什么
+        item { GroupHeader("聆听") }
+        item { GroupRow(0, 2, "音效与均衡器", icon = Icons.Outlined.Equalizer, iconColor = Color(0xFF0090FF), chevron = true, onClick = onEffects) }
+        item { GroupRow(1, 2, "听歌统计", icon = Icons.Outlined.Insights, iconColor = Color(0xFF8E4EC6), chevron = true, onClick = onStats) }
+
+        item { GroupHeader("其他") }
+        item { GroupRow(0, 1, "设置", icon = Icons.Outlined.Settings, iconColor = Color(0xFF3A3F4B), chevron = true, onClick = onSettings) }
         item { Spacer(Modifier.height(16.dp)) }
     }
 }
@@ -185,46 +195,61 @@ private fun ProfileHeader(ne: NeteaseAccount?, qq: QQAccount?, bili: BiliAccount
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    if (ne == null && qq == null && bili == null) "登录后同步歌单" else "已连接的音乐平台",
+                    listOfNotNull(ne, qq, bili).size.let { n -> if (n == 0) "点下面的图标登录音乐平台" else "已连接 $n 个音乐平台" },
                     style = MaterialTheme.typography.bodyMedium,
                     color = scheme.onPrimaryContainer.copy(alpha = 0.75f),
                 )
             }
         }
         Spacer(Modifier.height(16.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ServicePill("网易云", connected = ne != null, Modifier.weight(1f)) { onLogin(SongSource.NETEASE) }
-            ServicePill("QQ 音乐", connected = qq != null, Modifier.weight(1f)) { onLogin(SongSource.QQ) }
-            ServicePill("B站", connected = bili != null, Modifier.weight(1f)) { onLogin(SongSource.BILIBILI) }
+        Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            ServiceIcon(SongSource.NETEASE, connected = ne != null) { onLogin(SongSource.NETEASE) }
+            ServiceIcon(SongSource.QQ, connected = qq != null) { onLogin(SongSource.QQ) }
+            ServiceIcon(SongSource.BILIBILI, connected = bili != null) { onLogin(SongSource.BILIBILI) }
         }
     }
 }
 
-/** 平台状态胶囊：已登录显示对勾，未登录点一下去登录。 */
+/** 平台图标：已登录用平台色并带对勾角标；未登录是灰色带“+”，点一下去登录。 */
 @Composable
-private fun ServicePill(name: String, connected: Boolean, modifier: Modifier, onLogin: () -> Unit) {
+private fun ServiceIcon(source: SongSource, connected: Boolean, onLogin: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
-    Row(
-        modifier
-            .height(40.dp)
-            .bouncyClick(enabled = !connected, pressedScale = 0.95f, onClick = onLogin)
-            .clip(RoundedCornerShape(50))
-            .background(if (connected) scheme.surface.copy(alpha = 0.55f) else scheme.primary)
-            .padding(horizontal = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center,
+    val tint = ServiceIcons.color(source)
+    val name = ServiceIcons.name(source)
+    Box(
+        Modifier
+            .size(48.dp)
+            .bouncyClick(enabled = !connected, pressedScale = 0.9f, onClick = onLogin),
     ) {
-        if (connected) {
-            Icon(Icons.Default.CheckCircle, null, tint = scheme.primary, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(6.dp))
+        Box(
+            Modifier
+                .size(44.dp)
+                .align(Alignment.Center)
+                .clip(CircleShape)
+                .background(if (connected) tint.copy(alpha = 0.18f) else scheme.surface.copy(alpha = 0.45f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                ServiceIcons.of(source)!!,
+                if (connected) "$name 已登录" else "登录$name",
+                tint = if (connected) tint else scheme.onPrimaryContainer.copy(alpha = 0.5f),
+                modifier = Modifier.size(24.dp),
+            )
         }
-        Box {
-            Text(
-                if (connected) name else "登录$name",
-                style = MaterialTheme.typography.labelLarge,
-                color = if (connected) scheme.onSurface else scheme.onPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+        // 角标
+        Box(
+            Modifier
+                .align(Alignment.BottomEnd)
+                .size(18.dp)
+                .clip(CircleShape)
+                .background(if (connected) tint else scheme.onPrimaryContainer.copy(alpha = 0.55f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                if (connected) Icons.Default.Check else Icons.Default.Add,
+                null,
+                tint = Color.White,
+                modifier = Modifier.size(12.dp),
             )
         }
     }

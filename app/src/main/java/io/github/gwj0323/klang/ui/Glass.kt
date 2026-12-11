@@ -198,7 +198,7 @@ fun GlassTabBar(
 
     BoxWithConstraints(
         modifier
-            .height(64.dp)
+            .height(DockHeight)
             .graphicsLayer { scaleX = barScale; scaleY = barScale }
             .liquidGlass(shape)
             .clip(shape)
@@ -391,7 +391,7 @@ fun GlassCircleButton(icon: ImageVector, description: String, selected: Boolean,
     val scale by animateFloatAsState(if (pressed) 1.08f else 1f, spring(dampingRatio = 0.5f), label = "btn-scale")
     Box(
         modifier
-            .size(64.dp)
+            .size(DockHeight)
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .liquidGlass(CircleShape)
             .clickable(interactionSource = interaction, indication = null, onClick = onClick),
@@ -431,7 +431,7 @@ fun GlassMiniPlayer(
 
     Box(
         modifier
-            .height(60.dp)
+            .height(DockHeight)
             .liquidGlass(shape)
             .pointerInput(song.key) {
                 var totalY = 0f
@@ -501,7 +501,7 @@ fun GlassMiniPlayer(
 private fun NotPlayingPill(modifier: Modifier) {
     val scheme = MaterialTheme.colorScheme
     Row(
-        modifier.height(60.dp).liquidGlass(RoundedCornerShape(50)).padding(start = 8.dp, end = 18.dp),
+        modifier.height(DockHeight).liquidGlass(RoundedCornerShape(50)).padding(start = 8.dp, end = 18.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
@@ -515,4 +515,8 @@ private fun NotPlayingPill(modifier: Modifier) {
 }
 
 /** 悬浮底栏占用的高度（内容区底部要留出这么多，才能滚到最后一行）。 */
-fun dockHeight(hasMiniPlayer: Boolean) = if (hasMiniPlayer) (60 + 10 + 64 + 12).dp else (64 + 12).dp
+/** 底部浮动控件统一高度：标签栏、搜索按钮、迷你播放器一样高。 */
+val DockHeight = 60.dp
+val DockGap = 10.dp
+
+fun dockHeight(hasMiniPlayer: Boolean) = if (hasMiniPlayer) DockHeight + DockGap + DockHeight + 12.dp else DockHeight + 12.dp
