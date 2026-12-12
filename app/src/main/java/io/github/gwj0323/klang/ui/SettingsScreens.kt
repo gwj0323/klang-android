@@ -411,7 +411,7 @@ private fun LyricsPage(settings: Settings) {
         SwitchRow(2, 3, "显示罗马音", Icons.Outlined.Translate, Color(0xFF8E4EC6), roma, "日语、韩语歌曲的读音") { settings.showRoma.value = it }
 
         GroupHeader("来源")
-        SwitchRow(0, 2, "本地歌曲在线匹配歌词", Icons.Outlined.Subtitles, Color(0xFF30A46C), online, "按歌名和歌手搜索网易云 / QQ 音乐的歌词") { settings.onlineLyrics.value = it }
+        SwitchRow(0, 2, "本地歌曲在线匹配歌词", Icons.Outlined.Subtitles, Color(0xFF30A46C), online, "按歌名和歌手搜索网易云和 LRCLIB 的歌词") { settings.onlineLyrics.value = it }
         GroupRow(
             1, 2, "本地歌词文件夹", icon = Icons.Outlined.Folder, iconColor = Color(0xFFF76B15),
             value = folderName ?: "未设置",

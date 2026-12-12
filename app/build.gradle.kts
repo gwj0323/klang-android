@@ -1,4 +1,4 @@
-﻿plugins {
+plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.baselineprofile)
@@ -21,7 +21,7 @@ android {
             applicationIdSuffix = ".debug"
         }
         release {
-            // æµ‹è¯•åˆ†å‘é˜¶æ®µç”¨è°ƒè¯•è¯ä¹¦ç­¾åï¼Œå¯ä»¥ç›´æŽ¥å®‰è£…ï¼›æ­£å¼ä¸Šæž¶å‰å†æ¢æˆç‹¬ç«‹çš„å‘å¸ƒè¯ä¹¦
+            // 测试阶段用调试证书签名，可以直接安装；正式发布前换成独立证书
             signingConfig = signingConfigs.getByName("debug")
             isMinifyEnabled = true
             isShrinkResources = true
@@ -71,7 +71,7 @@ dependencies {
     implementation(libs.zxing.core)
     implementation(libs.androidx.palette)
     implementation(libs.kyant.backdrop)
-    // åŸºçº¿é…ç½®æ–‡ä»¶ï¼šå®‰è£…æ—¶æŒ‰ baseline-prof.txt é¢„ç¼–è¯‘å¯åŠ¨å’Œå¸¸ç”¨é¡µé¢çš„ä»£ç ï¼Œå†·å¯åŠ¨å’Œé¦–æ¬¡æ»‘åŠ¨æ›´å¿«
+    // 基线配置文件：安装时按 baseline-prof.txt 预编译启动和常用页面的代码，冷启动和首次滑动更快
     implementation(libs.androidx.profileinstaller)
     baselineProfile(project(":baselineprofile"))
 

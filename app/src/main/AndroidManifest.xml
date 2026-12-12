@@ -9,7 +9,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
-    <!-- 只用于联网查找歌词（LRCLIB），可在菜单里关闭 -->
+    <!-- 在线播放、搜索、登录和查找歌词 -->
     <uses-permission android:name="android.permission.INTERNET" />
 
     <application

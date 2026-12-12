@@ -1,64 +1,102 @@
 # Klang for Android
 
-Klang 的安卓原生版本：Kotlin + Jetpack Compose + Media3。与 Windows 版（[gwj0323/klang](https://github.com/gwj0323/klang) 的 `Klang.WinUI`）各自独立实现，业务逻辑从 C# 翻译而来，功能逐步对齐。
+安卓音乐播放器。能放手机里的歌，也能登录网易云音乐、QQ 音乐和哔哩哔哩，把几个平台的歌放在一起听。
 
-本仓库从 klang 仓库的 `android/` 目录拆出，保留了提交历史。许可证与 Windows 版相同（GPL-3.0）。
+Windows 版在 [gwj0323/klang](https://github.com/gwj0323/klang)，两边各自独立实现。
 
-界面与交互参考了 [rinchao0721/Melodia](https://github.com/rinchao0721/Melodia)（MIT）；液态玻璃效果使用 [Kyant0/AndroidLiquidGlass](https://github.com/Kyant0/AndroidLiquidGlass) 的 backdrop 库（Apache-2.0）。
+目前是测试版，功能和界面还在变动。
 
-## 已实现
+## 下载
 
-### 界面
-- 悬浮液态玻璃底栏（iOS 风格）：标签栏 + 独立的圆形搜索按钮，内容在玻璃下方滚动，带折射和高光（Android 13+；更低版本为毛玻璃 / 半透明）
-- 悬浮迷你播放器：点击或上滑打开播放页，左右滑动切歌；播放页下拉关闭
-- 一级页面 iOS 风格大标题，首页下拉刷新；长按歌曲弹出操作面板
-- “我的”：账号卡片、常用入口（我喜欢 / 最近播放 / 本地音乐 / 收藏 / 统计 / 音效）、全部歌单；设置在右上角齿轮里
+到 [Releases](https://github.com/gwj0323/klang-android/releases) 下载最新的 APK。需要 Android 10 或更高版本。
 
-### 云端音乐
-- 网易云音乐：扫码 / Cookie 登录；每日推荐、私人 FM（含“不喜欢”）、我的歌单、我喜欢的音乐；红心；热门评论；搜索
-- QQ 音乐：微信 / QQ 扫码登录（凭证自动刷新）；雷达推荐、我的歌单；搜索
-- 音质可选（网易云：标准 / 极高 / 无损 / Hi-Res / 超清母带；QQ：标准 / 320k / 无损），取不到时自动降级
-- 边下边播，播过的歌留在本地缓存（上限可调，按最近使用淘汰）
-- 登录凭据用 Android Keystore 加密保存；音频与封面只从对应平台的域名下载
+- 测试版都标为 Pre-release，没有自动更新，新版本要自己下载，覆盖安装即可。
+- 现在用的是测试签名。以后换成正式签名时需要先卸载再安装，本地歌单和收听记录会丢失。
 
-### 播放
-- Media3 后台播放：通知栏、锁屏、蓝牙按键、音频焦点、拔耳机暂停
-- 播放队列（下一首播放、加入队列、移出、清空）、随机 / 循环、变速不变调、睡眠定时
+## 功能
 
-### 沉浸式播放页与歌词
-- 随封面主色变化的流动背景
-- 逐字歌词（网易云 yrc / 增强 LRC），翻译与罗马音副行
-- 歌词时间校准（整体提前 / 延后，长按正在演唱的那一句自动对齐，按歌曲保存）
-- 歌词来源：网易云 / QQ 曲目用平台歌词；本地歌曲先在网易云按歌名歌手时长匹配，再退到 LRCLIB
+**在线音乐**
 
-### 曲库管理
-- MediaStore 读取本机音乐；按歌曲 / 歌手 / 专辑 / 文件夹浏览，多种排序，搜索
-- 本地歌单（可混放本地和云端歌曲）、“我的收藏”
-- 重启后恢复上次的播放队列和进度；支持系统 / 蓝牙耳机的“继续播放”
-- 本地 .lrc：授权一次歌词文件夹后按文件名匹配（自动识别 UTF-8 / GBK）
+- 网易云音乐：每日推荐、私人 FM、歌单、红心、热门评论
+- QQ 音乐：雷达推荐、歌单，微信或 QQ 扫码登录
+- 哔哩哔哩：音乐区热门、收藏夹、稍后再看，只播放音频
+- 各平台的搜索、歌手页和专辑页，音质可选，取不到时自动降一档
+- 边听边缓存，也可以下载后离线播放
 
-### 音效与信号路径
-- 5 段均衡器与预设、AutoEq 耳机补偿、空间音频、人声 / 伴奏天平、混响、黑胶质感、软限幅（算法与 Windows 版相同）
-- 音效关闭时 PCM 原样输出；信号路径页逐级显示源文件 → 解码 → 变速 → 音效 → 输出 → 设备
+能听哪些歌、能选什么音质，取决于你在各平台的账号和会员。
 
-### 分析
-- 听歌统计：收听时长、活跃天数、一天中的分布、最常听的歌曲和歌手（记录只保存在本机）
-- 音质分析：本地文件的伪无损 / 升采样 / 位深填充检测，画出平均频谱
+**本地音乐**
 
-## 构建
+- 按歌曲、歌手、专辑、文件夹浏览
+- 本地歌单可以混放本地歌曲和各平台的歌
+- 音质分析：看频谱，检查文件是不是有损转的“假无损”
 
-需要 JDK 17+ 和 Android SDK（装 Android Studio 最省事，它自带 JDK）。工具链：AGP 9.5、Kotlin 2.4、Gradle 9.9、compileSdk 37。
+**播放**
+
+- 后台播放、通知栏和锁屏控制、桌面小部件、Android Auto
+- 播放队列、变速、睡眠定时，重启后接着上次的进度
+- 均衡器、耳机补偿（AutoEq）、空间音频、混响等音效，全部关闭时不改动音频数据
+- USB 独占输出（Android 14 及以上，需要 DAC 支持）
+
+**歌词**
+
+- 逐行和逐字歌词，可显示翻译和罗马音
+- 时间不准时可以整体调整，或长按正在唱的那句对齐
+- 支持本地 .lrc 文件
+- 逐字歌词目前只来自网易云，而且只有部分歌曲有
+
+## 隐私
+
+Klang 没有自己的服务器，不收集数据，没有统计和广告。登录凭据加密保存在手机上。
+
+首页的排行榜和推荐来自网易云和 B站，所以不登录也会连接这两个平台。完整说明见[隐私声明](PRIVACY.md)。
+
+## 从源码构建
+
+需要 JDK 17 或更高版本，以及 Android SDK 37。装 Android Studio 最省事。
 
 ```powershell
 .\gradlew assembleDebug
 ```
 
-APK 输出在 `app/build/outputs/apk/debug/`。CI（`.github/workflows/build.yml`）会在 PR 上构建 debug APK，也可以在 Actions 页面手动运行。
+APK 在 `app/build/outputs/apk/debug/`。debug 版的包名带 `.debug` 后缀，可以和正式包同时安装。
 
-## 尚未移植
+运行单元测试：
 
-- 自动混音 / 交叉淡入淡出、回放增益（ReplayGain）
-- BPM / 调性分析、声学地图、漫游模式、高潮连播
-- 标签编辑、重复歌曲检查、M3U 导入导出、内嵌歌词读取
-- 悬浮歌词（对应桌面歌词）、歌词海报、MV、网易云动态封面
-- AI 功能（人声分离、歌词识别等，模型数百 MB，需要评估手机性能）
+```powershell
+.\gradlew testDebugUnitTest
+```
+
+主要目录（`app/src/main/java/io/github/gwj0323/klang/`）：
+
+| 目录 | 内容 |
+| :--- | :--- |
+| `ui` | 界面（Jetpack Compose） |
+| `playback` | 播放服务（Media3） |
+| `cloud` | 网易云、QQ 音乐、B站接口 |
+| `lyrics` | 歌词获取和解析 |
+| `dsp` | 音效 |
+| `data` | 本地曲库、歌单、下载、收听记录 |
+| `analysis` | 听歌统计、音质分析 |
+
+## 反馈
+
+问题和建议请提交 [Issue](https://github.com/gwj0323/klang-android/issues)，写明手机型号、系统版本和操作步骤。闪退可以附上设置 → 关于里导出的崩溃日志。请不要贴 Cookie 或登录令牌。
+
+## 用到的项目
+
+| 项目 | 许可证 | 用途 |
+| :--- | :--- | :--- |
+| [AndroidX Media3、Jetpack Compose](https://github.com/androidx) | Apache-2.0 | 播放、界面 |
+| [AndroidLiquidGlass](https://github.com/Kyant0/AndroidLiquidGlass) | Apache-2.0 | 底栏的玻璃效果 |
+| [OkHttp](https://github.com/square/okhttp)、[Coil](https://github.com/coil-kt/coil)、[ZXing](https://github.com/zxing/zxing) | Apache-2.0 | 网络、图片、二维码 |
+| [PyNCM](https://github.com/greats3an/pyncm) | GPL-3.0 | 网易云请求加密方式 |
+| [QQMusicApi](https://github.com/luren-dc/QQMusicApi) | GPL-3.0 | QQ 音乐请求格式 |
+| [Melodia](https://github.com/rinchao0721/Melodia) | MIT | 界面和交互参考 |
+| [LRCLIB](https://lrclib.net) | — | 歌词库 |
+
+## 许可证和声明
+
+代码以 [GPL-3.0](LICENSE) 发布。
+
+这是第三方客户端，与网易云音乐、QQ 音乐、哔哩哔哩没有关系，也没有得到它们的授权。音乐、封面和歌词的版权归原权利人所有，请遵守各平台的用户协议，仅供个人学习和使用。平台接口随时可能变化，相关功能可能失效。
