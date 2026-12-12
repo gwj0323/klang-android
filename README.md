@@ -90,7 +90,7 @@ APK 在 `app/build/outputs/apk/debug/`。debug 版的包名带 `.debug` 后缀�
 | [AndroidX Media3、Jetpack Compose](https://github.com/androidx) | Apache-2.0 | 播放、界面 |
 | [AndroidLiquidGlass](https://github.com/Kyant0/AndroidLiquidGlass) | Apache-2.0 | 底栏的玻璃效果 |
 | [OkHttp](https://github.com/square/okhttp)、[Coil](https://github.com/coil-kt/coil)、[ZXing](https://github.com/zxing/zxing) | Apache-2.0 | 网络、图片、二维码 |
-| [PyNCM](https://github.com/greats3an/pyncm) | GPL-3.0 | 网易云请求加密方式 |
+| PyNCM（greats3an / mos9527，原仓库已下架） | Apache-2.0 | 网易云请求加密方式 |
 | [QQMusicApi](https://github.com/luren-dc/QQMusicApi) | GPL-3.0 | QQ 音乐请求格式 |
 | [Melodia](https://github.com/rinchao0721/Melodia) | MIT | 界面和交互参考 |
 | [LRCLIB](https://lrclib.net) | — | 歌词库 |

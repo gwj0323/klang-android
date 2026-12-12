@@ -13,7 +13,7 @@ import javax.crypto.spec.IvParameterSpec
 import javax.crypto.spec.SecretKeySpec
 
 /**
- * 网易云 WeAPI 加密（与 Windows 版 NeteaseCrypto 相同，源自 pyncm，GPL-3.0）。
+ * 网易云 WeAPI 加密（与 Windows 版 NeteaseCrypto 相同，源自 pyncm，Apache-2.0）。
  * 参数两次 AES-CBC 加密，第二次的密钥用固定的 RSA 密文 encSecKey 传递，省去每次现场做 RSA。
  */
 internal object NeteaseCrypto {
