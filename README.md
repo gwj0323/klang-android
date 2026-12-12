@@ -4,13 +4,14 @@
 
 Windows 版在 [gwj0323/klang](https://github.com/gwj0323/klang)，两边各自独立实现。
 
-目前是测试版，功能和界面还在变动。
+目前还在 1.0 之前，功能和界面仍会变动。
 
 ## 下载
 
 到 [Releases](https://github.com/gwj0323/klang-android/releases) 下载最新的 APK。需要 Android 10 或更高版本。
 
-- 测试版都标为 Pre-release，没有自动更新，新版本要自己下载，覆盖安装即可。
+- 标为 Latest 的是正式版，标为 Pre-release 的是测试版。
+- 没有自动更新，新版本要自己下载，覆盖安装即可。
 - 现在用的是测试签名。以后换成正式签名时需要先卸载再安装，本地歌单和收听记录会丢失。
 
 ## 功能
