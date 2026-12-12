@@ -81,6 +81,8 @@ fun SongRow(
     onClick: () -> Unit,
     actions: SongActions?,
     index: Int? = null,
+    /** 整个列表都来自同一平台时不用每行重复标平台名。 */
+    showSource: Boolean = true,
 ) {
     val unknownArtist = stringResource(R.string.unknown_artist)
     var menu by remember { mutableStateOf(false) }
@@ -122,7 +124,7 @@ fun SongRow(
                 if (actions?.isDownloaded?.invoke(song) == true) {
                     Icon(Icons.Default.DownloadDone, "已下载", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(end = 4.dp).size(14.dp))
                 }
-                SourceBadge(song.source)
+                if (showSource) SourceBadge(song.source)
                 if (song.vip) TagBadge("VIP", Color(0xFFE0A100))
                 if (song.unavailable) TagBadge("无版权", MaterialTheme.colorScheme.error)
                 Text(

@@ -25,6 +25,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
@@ -155,7 +156,23 @@ private fun SyncedLyrics(
         LazyColumn(
             state = listState,
             contentPadding = PaddingValues(top = topPad, bottom = maxHeight - topPad),
-            modifier = Modifier.fillMaxSize(),
+            // 上下边缘渐隐：歌词滚到歌名附近慢慢消失，不会被拦腰切断
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+                .drawWithContent {
+                    drawContent()
+                    val edge = 56.dp.toPx() / size.height
+                    drawRect(
+                        androidx.compose.ui.graphics.Brush.verticalGradient(
+                            0f to Color.Transparent,
+                            edge / 2 to Color.Black,
+                            1f - edge to Color.Black,
+                            1f to Color.Transparent,
+                        ),
+                        blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
+                    )
+                },
         ) {
             itemsIndexed(lines, key = { i, l -> "$i:${l.timeMs}" }) { index, line ->
                 val isActive = index == active

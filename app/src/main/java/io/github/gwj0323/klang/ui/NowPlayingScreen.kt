@@ -284,13 +284,15 @@ fun NowPlayingScreen(
                         onlineHint = "暂无歌词",
                         onSeek = { vm.seekTo((it - offset).coerceAtLeast(0)) },
                         onAlign = vm::alignLyricLine,
-                        modifier = Modifier.padding(horizontal = 28.dp),
+                        // 歌词行自带 4dp 内边距，合起来和封面、歌名、进度条同一条左边线（24dp）
+                        modifier = Modifier.padding(horizontal = 20.dp),
                     )
                 }
             }
 
             // 歌名 + 喜欢 / 评论
-            Row(Modifier.fillMaxWidth().padding(horizontal = 28.dp), verticalAlignment = Alignment.CenterVertically) {
+            // 右边少 12dp：图标按钮自带这么多留白，图形本身正好对到 24dp 边线（下面两排按钮同理）
+            Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(
                         song?.title.orEmpty(),
@@ -361,7 +363,7 @@ fun NowPlayingScreen(
             ImmersiveSeekBar(position, state.durationMs, vm::seekTo)
 
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -392,7 +394,7 @@ fun NowPlayingScreen(
                     )
                 }
             }
-            Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                 IconButton(onClick = { sleepDialog = true }) {
                     Icon(Icons.Default.Bedtime, "睡眠定时", tint = if (sleepAt > 0) palette.accent else Color.White.copy(alpha = 0.6f))
                 }

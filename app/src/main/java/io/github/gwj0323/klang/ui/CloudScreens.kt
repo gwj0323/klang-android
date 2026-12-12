@@ -123,7 +123,7 @@ fun PlaylistContent(
                 )
             }
             itemsIndexed(load.value, key = { i, s -> "$i:${s.key}" }) { i, s ->
-                SongRow(s, s.key == currentMediaId, { onPlay(load.value, i) }, actions, index = i + 1)
+                SongRow(s, s.key == currentMediaId, { onPlay(load.value, i) }, actions, index = i + 1, showSource = false)
             }
         }
         is Load.Failed -> CenterMessage(Modifier.fillMaxSize().padding(contentPadding), "加载失败", load.message, "重试", onRetry)

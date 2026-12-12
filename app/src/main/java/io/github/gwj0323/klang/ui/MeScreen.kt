@@ -42,9 +42,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -57,7 +55,7 @@ import io.github.gwj0323.klang.model.CloudPlaylist
 import io.github.gwj0323.klang.model.SongSource
 
 /**
- * “我的”：顶部渐变账号卡片，两张大入口（我喜欢 / 最近播放），
+ * “我的”：顶部账号卡片，两张带封面的入口（我喜欢 / 最近播放），
  * 下面是 iOS 风格的分组列表（资料库、我的歌单）。设置收在右上角的齿轮里。
  */
 @Composable
@@ -69,6 +67,7 @@ fun MeContent(
     biliAccount: BiliAccount? = null,
     biliPlaylists: Load<List<CloudPlaylist>> = Load.Idle,
     localPlaylists: List<LocalPlaylist>,
+    recent: List<io.github.gwj0323.klang.model.Song>,
     contentPadding: PaddingValues,
     onLogin: (SongSource) -> Unit,
     onOpenCloudPlaylist: (CloudPlaylist) -> Unit,
@@ -93,19 +92,20 @@ fun MeContent(
 
         item {
             Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                HeroTile(
+                CoverTile(
                     title = "我喜欢",
                     subtitle = likedCloud?.let { "${it.trackCount} 首" } ?: favorites?.let { "${it.songs.size} 首" } ?: "收藏的歌曲",
-                    icon = Icons.Default.Favorite,
-                    colors = listOf(Color(0xFFE5484D), Color(0xFFF2709C)),
                     modifier = Modifier.weight(1f),
+                    cover = { m ->
+                        if (likedCloud?.coverUrl.isNullOrEmpty()) SongArtwork(favorites?.songs?.firstOrNull(), CoverTileShape, m)
+                        else RemoteArtwork(likedCloud?.coverUrl, CoverTileShape, m)
+                    },
                 ) { if (likedCloud != null) onOpenCloudPlaylist(likedCloud) else favorites?.let(onOpenLocalPlaylist) }
-                HeroTile(
+                CoverTile(
                     title = "最近播放",
-                    subtitle = "接着听",
-                    icon = Icons.Default.History,
-                    colors = listOf(Color(0xFF3E63DD), Color(0xFF5EB1EF)),
+                    subtitle = recent.firstOrNull()?.title ?: "还没有记录",
                     modifier = Modifier.weight(1f),
+                    cover = { m -> SongArtwork(recent.firstOrNull(), CoverTileShape, m) },
                     onClick = onRecent,
                 )
             }
@@ -144,28 +144,31 @@ fun MeContent(
     }
 }
 
+private val CoverTileShape = RoundedCornerShape(10.dp)
+
+/** 大入口：左边是真实封面（喜欢歌单的封面 / 上次听的歌），右边名字和说明。 */
 @Composable
-private fun HeroTile(
+private fun CoverTile(
     title: String,
     subtitle: String,
-    icon: ImageVector,
-    colors: List<Color>,
     modifier: Modifier,
+    cover: @Composable (Modifier) -> Unit,
     onClick: () -> Unit,
 ) {
-    Column(
+    val scheme = MaterialTheme.colorScheme
+    Row(
         modifier
-            .height(104.dp)
             .bouncyClick(pressedScale = 0.96f, onClick = onClick)
-            .clip(RoundedCornerShape(22.dp))
-            .background(Brush.linearGradient(colors))
-            .padding(16.dp),
-        verticalArrangement = Arrangement.SpaceBetween,
+            .clip(RoundedCornerShape(20.dp))
+            .background(scheme.surfaceContainer)
+            .padding(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, null, tint = Color.White, modifier = Modifier.size(26.dp))
-        Column {
-            Text(title, color = Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            Text(subtitle, color = Color.White.copy(alpha = 0.82f), style = MaterialTheme.typography.bodySmall, maxLines = 1)
+        cover(Modifier.size(52.dp))
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            Text(subtitle, color = scheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -175,12 +178,11 @@ private fun ProfileHeader(ne: NeteaseAccount?, qq: QQAccount?, bili: BiliAccount
     val scheme = MaterialTheme.colorScheme
     Column(
         Modifier
-            // 和上面的“我的”大标题拉开一点距离
-            .padding(start = 16.dp, end = 16.dp, top = 14.dp)
+            .padding(start = 16.dp, end = 16.dp, top = 8.dp)
             .fillMaxWidth()
-            .clip(RoundedCornerShape(26.dp))
-            .background(Brush.linearGradient(listOf(scheme.primaryContainer, scheme.tertiaryContainer)))
-            .padding(20.dp),
+            .clip(RoundedCornerShape(20.dp))
+            .background(scheme.surfaceContainer)
+            .padding(16.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             RemoteArtwork(ne?.avatarUrl ?: bili?.avatarUrl, CircleShape, Modifier.size(64.dp))
@@ -190,14 +192,13 @@ private fun ProfileHeader(ne: NeteaseAccount?, qq: QQAccount?, bili: BiliAccount
                     ne?.nickname ?: qq?.nickname ?: bili?.nickname ?: "未登录",
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
-                    color = scheme.onPrimaryContainer,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     listOfNotNull(ne, qq, bili).size.let { n -> if (n == 0) "点下面的图标登录音乐平台" else "已连接 $n 个音乐平台" },
                     style = MaterialTheme.typography.bodyMedium,
-                    color = scheme.onPrimaryContainer.copy(alpha = 0.75f),
+                    color = scheme.onSurfaceVariant,
                 )
             }
         }
@@ -226,13 +227,13 @@ private fun ServiceIcon(source: SongSource, connected: Boolean, onLogin: () -> U
                 .size(44.dp)
                 .align(Alignment.Center)
                 .clip(CircleShape)
-                .background(if (connected) tint else scheme.surface.copy(alpha = 0.45f)),
+                .background(if (connected) tint else scheme.surfaceContainerHighest),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 ServiceIcons.of(source)!!,
                 if (connected) "$name 已登录" else "登录$name",
-                tint = if (connected) Color.White else scheme.onPrimaryContainer.copy(alpha = 0.5f),
+                tint = if (connected) Color.White else scheme.onSurfaceVariant,
                 modifier = Modifier.size(28.dp),
             )
         }
@@ -242,7 +243,7 @@ private fun ServiceIcon(source: SongSource, connected: Boolean, onLogin: () -> U
                 .align(Alignment.BottomEnd)
                 .size(18.dp)
                 .clip(CircleShape)
-                .background(if (connected) Color.White else scheme.onPrimaryContainer.copy(alpha = 0.55f)),
+                .background(if (connected) Color.White else scheme.outline),
             contentAlignment = Alignment.Center,
         ) {
             Icon(

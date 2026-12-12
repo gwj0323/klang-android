@@ -76,6 +76,10 @@ fun HomeContent(
     onLogin: (SongSource) -> Unit,
 ) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding) {
+        // 顶部锚点：列表会按“第一个可见条目”保持位置，后加载出来的每日推荐会被插到它上方、屏幕外面。
+        // 放一个始终存在的细条当第一个条目，新内容就总是出现在它下面
+        item(key = "anchor", contentType = "anchor") { Spacer(Modifier.height(1.dp)) }
+
         if (!neteaseLoggedIn && !qqLoggedIn) {
             item(key = "login", contentType = "login") { LoginBanner(onLogin) }
         }
@@ -86,6 +90,18 @@ fun HomeContent(
             item(key = "daily", contentType = "daily") {
                 DailySpotlight(daily, onOpen = { onOpenSongs("每日推荐", daily) }, onPlay = { onPlay(daily, 0) })
             }
+        } else if (neteaseLoggedIn && home.neteaseDaily == Load.Loading) {
+            // 和卡片同样大小的占位，加载完原地替换，下面的内容不会往下跳
+            item(key = "daily", contentType = "skel") {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 8.dp)
+                        .height(168.dp)
+                        .clip(RoundedCornerShape(22.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                )
+            }
         }
 
         // 为你定制
@@ -94,10 +110,10 @@ fun HomeContent(
             item(key = "foryou", contentType = "foryou") {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (neteaseLoggedIn) {
-                        QuickTile("私人 FM", "根据口味推荐", Icons.Default.Radio, listOf(Color(0xFF3E63DD), Color(0xFF6E56CF)), Modifier.weight(1f), onPersonalFm)
+                        QuickTile("私人 FM", "根据口味推荐", Icons.Default.Radio, Modifier.weight(1f), onPersonalFm)
                     }
                     if (radar.isNotEmpty()) {
-                        QuickTile("雷达推荐", "QQ 音乐 · ${radar.size} 首", Icons.Default.Radar, listOf(Color(0xFF12A594), Color(0xFF0D74CE)), Modifier.weight(1f)) {
+                        QuickTile("雷达推荐", "QQ 音乐 · ${radar.size} 首", Icons.Default.Radar, Modifier.weight(1f)) {
                             onOpenSongs("雷达推荐", radar)
                         }
                     }
@@ -288,22 +304,24 @@ private fun DailySpotlight(songs: List<Song>, onOpen: () -> Unit, onPlay: () -> 
     }
 }
 
+/** 私人 FM / 雷达入口：和排行榜卡同一种底色，只有图标用强调色。 */
 @Composable
-private fun QuickTile(title: String, subtitle: String, icon: ImageVector, colors: List<Color>, modifier: Modifier, onClick: () -> Unit) {
+private fun QuickTile(title: String, subtitle: String, icon: ImageVector, modifier: Modifier, onClick: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
     Row(
         modifier
-            .height(72.dp)
+            .height(64.dp)
             .bouncyClick(pressedScale = 0.95f, onClick = onClick)
             .clip(RoundedCornerShape(18.dp))
-            .background(Brush.linearGradient(colors))
-            .padding(horizontal = 14.dp),
+            .background(scheme.surfaceContainerHigh)
+            .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, null, tint = Color.White, modifier = Modifier.size(26.dp))
-        Spacer(Modifier.width(10.dp))
+        Icon(icon, null, tint = scheme.primary, modifier = Modifier.size(24.dp))
+        Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            Text(title, color = Color.White, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1)
-            Text(subtitle, color = Color.White.copy(alpha = 0.8f), style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            Text(subtitle, color = scheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }

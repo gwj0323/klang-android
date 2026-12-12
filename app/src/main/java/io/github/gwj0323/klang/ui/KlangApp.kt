@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -36,7 +37,6 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -234,7 +234,7 @@ fun KlangApp(
     val backdrop = rememberLayerBackdrop()
     val background = MaterialTheme.colorScheme.background
     val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val dockSpace = dockHeight(player.song != null) + navInset + 8.dp
+    val dockSpace = dockHeight(player.song != null) + navInset + DockBottom
     val dockScroll = remember { DockScroll() }
     // 换页 / 换标签后新页面在顶部，底栏恢复展开
     LaunchedEffect(stack.size, stack.lastOrNull(), tab) { dockScroll.compact = false }
@@ -470,6 +470,7 @@ fun KlangApp(
                                 qqPlaylists = home.qqPlaylists,
                                 biliPlaylists = home.biliPlaylists,
                                 localPlaylists = playlists,
+                                recent = recent,
                                 contentPadding = padding,
                                 onLogin = openLogin,
                                 onOpenCloudPlaylist = openPlaylist,
@@ -495,6 +496,25 @@ fun KlangApp(
                 }
                 }
             }
+
+            // 底栏后面的渐隐：列表滚到底栏附近逐渐淡入背景色，文字不会从几个控件的缝隙里露出来
+            val scrimHeight by androidx.compose.animation.core.animateDpAsState(
+                navInset + DockBottom + DockHeight + 28.dp + if (player.song != null && !dockScroll.compact) DockHeight + DockGap else 0.dp,
+                Motion.emphasized(420), label = "dock-scrim",
+            )
+            Box(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height(scrimHeight)
+                    .background(
+                        androidx.compose.ui.graphics.Brush.verticalGradient(
+                            0f to background.copy(alpha = 0f),
+                            0.4f to background.copy(alpha = 0.8f),
+                            1f to background.copy(alpha = 0.96f),
+                        ),
+                    ),
+            )
 
             // 悬浮的玻璃底栏：迷你播放器 + 标签栏 + 搜索按钮。
             // 从播放页返回时等播放页滑走后再淡入，避免底部闪一下
@@ -532,7 +552,7 @@ fun KlangApp(
                         onTogglePlay = vm::togglePlay,
                         onNext = vm::next,
                         onPrevious = vm::previous,
-                        modifier = Modifier.navigationBarsPadding().padding(horizontal = 14.dp).padding(bottom = 8.dp),
+                        modifier = Modifier.navigationBarsPadding().padding(horizontal = 14.dp).padding(bottom = DockBottom),
                     )
                 }
             }
@@ -581,7 +601,7 @@ fun KlangApp(
     }
 }
 
-/** 一级页面：iOS 风格的大标题，向上滚动时收起成普通标题栏。 */
+/** 一级页面：大标题和右侧按钮同一行，紧贴状态栏下方，不再单独空出一行。 */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun TabScreen(
@@ -596,14 +616,14 @@ private fun TabScreen(
     bottomSpace: androidx.compose.ui.unit.Dp,
     content: @Composable (PaddingValues) -> Unit,
 ) {
-    val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val scroll = TopAppBarDefaults.pinnedScrollBehavior()
     val bg = MaterialTheme.colorScheme.background
     Scaffold(
         modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
         containerColor = bg,
         snackbarHost = { SnackbarHost(snackbar, Modifier.padding(bottom = bottomSpace)) },
         topBar = {
-            LargeTopAppBar(
+            TopAppBar(
                 title = {
                     if (tab == Tab.Library && librarySearch) {
                         val focus = remember { FocusRequester() }
@@ -629,6 +649,7 @@ private fun TabScreen(
                                 Tab.Me -> "我的"
                                 Tab.Search -> "搜索"
                             },
+                            style = MaterialTheme.typography.headlineMedium,
                             fontWeight = FontWeight.Bold,
                         )
                     }
@@ -643,8 +664,6 @@ private fun TabScreen(
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = bg, scrolledContainerColor = bg),
-                // 大标题紧贴状态栏下方（默认展开高度上面空得太多）
-                expandedHeight = 104.dp,
                 scrollBehavior = scroll,
             )
         },

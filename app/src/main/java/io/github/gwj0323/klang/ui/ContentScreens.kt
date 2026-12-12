@@ -62,7 +62,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
@@ -172,7 +171,7 @@ fun ArtistContent(
                         SectionTitle("热门歌曲", if (page.hotSongs.size > 10) "全部 ${page.hotSongs.size} 首" to { onOpenSongs("${a.name} · 热门歌曲", page.hotSongs) } else null)
                     }
                     itemsIndexed(page.hotSongs.take(10), key = { i, s -> "hot$i:${s.key}" }) { i, s ->
-                        SongRow(s, s.key == currentMediaId, { onPlay(page.hotSongs, i) }, actions, index = i + 1)
+                        SongRow(s, s.key == currentMediaId, { onPlay(page.hotSongs, i) }, actions, index = i + 1, showSource = false)
                     }
                 }
                 if (page.albums.isNotEmpty()) {
@@ -257,7 +256,7 @@ fun AlbumContent(
                     }
                 }
                 itemsIndexed(songs, key = { i, s -> "$i:${s.key}" }) { i, s ->
-                    SongRow(s, s.key == currentMediaId, { onPlay(songs, i) }, actions, index = i + 1)
+                    SongRow(s, s.key == currentMediaId, { onPlay(songs, i) }, actions, index = i + 1, showSource = false)
                 }
             }
         }
@@ -395,7 +394,7 @@ fun SearchContent(
                         val r by cloud.searchResults.collectAsStateWithLifecycle()
                         ResultList(r, "没有找到相关歌曲", cloud::retrySearch, bottom) { list ->
                             // 键带上序号：接口分页偶尔返回重复的歌，重复键会直接让列表崩溃
-                            itemsIndexed(list, key = { i, s -> "$i:${s.key}" }) { i, s -> SongRow(s, s.key == currentMediaId, { onPlay(list, i) }, actions) }
+                            itemsIndexed(list, key = { i, s -> "$i:${s.key}" }) { i, s -> SongRow(s, s.key == currentMediaId, { onPlay(list, i) }, actions, showSource = false) }
                         }
                     }
                     SearchTab.Artists -> {
@@ -487,16 +486,8 @@ fun DownloadsContent(
     LazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding) {
         item {
             Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
-                Box(
-                    Modifier.fillMaxWidth()
-                        .background(Brush.linearGradient(listOf(Color(0xFF34C759), Color(0xFF0A84FF))), RoundedCornerShape(20.dp))
-                        .padding(20.dp),
-                ) {
-                    Column {
-                        Text("已下载", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Color.White)
-                        Text("${items.size} 首 · ${formatBytes(total)}", style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.85f))
-                    }
-                }
+                // 标题栏已经写了“下载管理”，这里只说数量和占用
+                Text("已下载 ${items.size} 首 · ${formatBytes(total)}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(12.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     PlayButtons(songs, onPlay, onShuffle, null)

@@ -96,7 +96,8 @@ val LocalGlassEnabled = staticCompositionLocalOf { true }
 fun Modifier.liquidGlass(shape: Shape, strong: Boolean = true): Modifier {
     val backdrop = LocalBackdrop.current
     val dark = io.github.gwj0323.klang.ui.theme.LocalDarkTheme.current
-    val tint = if (dark) Color(0xFF1C1C1E).copy(alpha = 0.42f) else Color.White.copy(alpha = 0.38f)
+    // 底色要够厚：浅色模式下黑字压在深色封面上、深色模式下白字压在白封面上，都得读得清
+    val tint = if (dark) Color(0xFF1C1C1E).copy(alpha = 0.55f) else Color.White.copy(alpha = 0.7f)
     if (!LocalGlassEnabled.current) {
         // 关闭液态玻璃：不取背景、不折射，用接近不透明的面板色 + 一圈细描边
         val scheme = MaterialTheme.colorScheme
@@ -111,7 +112,7 @@ fun Modifier.liquidGlass(shape: Shape, strong: Boolean = true): Modifier {
         shape = { shape },
         effects = {
             vibrancy()
-            blur(if (strong) 6.dp.toPx() else 3.dp.toPx())
+            blur(if (strong) 10.dp.toPx() else 4.dp.toPx())
             // 色散要多采样三次，开销大、肉眼几乎看不出来，关掉
             lens(refractionHeight = 18.dp.toPx(), refractionAmount = (if (strong) 36 else 24).dp.toPx(), chromaticAberration = false)
         },
@@ -514,9 +515,12 @@ private fun NotPlayingPill(modifier: Modifier) {
     }
 }
 
-/** 悬浮底栏占用的高度（内容区底部要留出这么多，才能滚到最后一行）。 */
 /** 底部浮动控件统一高度：标签栏、搜索按钮、迷你播放器一样高。 */
 val DockHeight = 60.dp
 val DockGap = 10.dp
 
+/** 底栏离系统手势条的距离：留够空隙，拇指好按，也不容易误触上滑手势。 */
+val DockBottom = 20.dp
+
+/** 悬浮底栏占用的高度（内容区底部要留出这么多，才能滚到最后一行）。 */
 fun dockHeight(hasMiniPlayer: Boolean) = if (hasMiniPlayer) DockHeight + DockGap + DockHeight + 12.dp else DockHeight + 12.dp

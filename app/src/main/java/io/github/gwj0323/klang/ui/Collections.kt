@@ -52,6 +52,8 @@ fun SongCollectionContent(
     onPlay: (List<Song>, Int) -> Unit,
     onShuffle: (List<Song>) -> Unit,
 ) {
+    // 混着几个平台的歌（最近播放、本地歌单）才逐行标来源
+    val mixed = androidx.compose.runtime.remember(songs) { songs.distinctBy { it.source }.size > 1 }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding) {
         item {
             CollectionHero(
@@ -65,7 +67,7 @@ fun SongCollectionContent(
         }
         if (songs.isEmpty()) item { EmptyHint("还没有歌曲") }
         itemsIndexed(songs, key = { i, s -> "$i:${s.key}" }) { i, s ->
-            SongRow(s, s.key == currentMediaId, { onPlay(songs, i) }, actions)
+            SongRow(s, s.key == currentMediaId, { onPlay(songs, i) }, actions, showSource = mixed)
         }
     }
 }
