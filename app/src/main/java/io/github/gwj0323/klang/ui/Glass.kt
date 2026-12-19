@@ -92,12 +92,18 @@ val LocalBackdrop = staticCompositionLocalOf<LayerBackdrop?> { null }
 /** 设置里的“液态玻璃”开关。 */
 val LocalGlassEnabled = staticCompositionLocalOf { true }
 
+/** 设置里的“通透度”0..100。给的是 State：只有真正读它的玻璃控件会跟着更新。 */
+val LocalGlassClarity = staticCompositionLocalOf<androidx.compose.runtime.State<Int>> { androidx.compose.runtime.mutableIntStateOf(30) }
+
 @Composable
 fun Modifier.liquidGlass(shape: Shape, strong: Boolean = true): Modifier {
     val backdrop = LocalBackdrop.current
     val dark = io.github.gwj0323.klang.ui.theme.LocalDarkTheme.current
-    // 底色要够厚：浅色模式下黑字压在深色封面上、深色模式下白字压在白封面上，都得读得清
-    val tint = if (dark) Color(0xFF1C1C1E).copy(alpha = 0.55f) else Color.White.copy(alpha = 0.7f)
+    // 底色厚薄由通透度决定。默认 30 时深色约 0.56、浅色约 0.66：
+    // 浅色模式下黑字压在深色封面上、深色模式下白字压在白封面上，都还读得清
+    val clarity = LocalGlassClarity.current.value.coerceIn(0, 100) / 100f
+    val tint = if (dark) Color(0xFF1C1C1E).copy(alpha = 0.78f - 0.72f * clarity) else Color.White.copy(alpha = 0.9f - 0.8f * clarity)
+    val blurRadius = (14f - 11f * clarity).dp * (if (strong) 1f else 0.4f)
     if (!LocalGlassEnabled.current) {
         // 关闭液态玻璃：不取背景、不折射，用接近不透明的面板色 + 一圈细描边
         val scheme = MaterialTheme.colorScheme
@@ -106,13 +112,14 @@ fun Modifier.liquidGlass(shape: Shape, strong: Boolean = true): Modifier {
             .background(scheme.surfaceContainerHigh.copy(alpha = 0.97f))
             .border(0.5.dp, scheme.outlineVariant.copy(alpha = 0.6f), shape)
     }
+    // 取不到背景就没有模糊，底色不能跟着变淡
     if (backdrop == null) return this.clip(shape).background(tint.copy(alpha = 0.85f))
     return this.drawBackdrop(
         backdrop = backdrop,
         shape = { shape },
         effects = {
             vibrancy()
-            blur(if (strong) 10.dp.toPx() else 4.dp.toPx())
+            blur(blurRadius.toPx())
             // 色散要多采样三次，开销大、肉眼几乎看不出来，关掉
             lens(refractionHeight = 18.dp.toPx(), refractionAmount = (if (strong) 36 else 24).dp.toPx(), chromaticAberration = false)
         },

@@ -50,6 +50,7 @@ import androidx.compose.material.icons.outlined.VolumeDown
 import androidx.compose.material.icons.outlined.VolumeUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -64,12 +65,21 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import io.github.gwj0323.klang.CloudViewModel
 import io.github.gwj0323.klang.core.Settings
 import io.github.gwj0323.klang.data.StorageKind
@@ -79,6 +89,7 @@ import io.github.gwj0323.klang.graph
 import io.github.gwj0323.klang.model.SongSource
 import io.github.gwj0323.klang.playback.UsbExclusiveStatus
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 /** 设置的分类（首页是分类列表，点进去是各自的二级页）。 */
 enum class SettingsPage(val title: String, val subtitle: String, val icon: ImageVector, val color: Color) {
@@ -443,6 +454,12 @@ private fun AppearancePage(settings: Settings) {
         SwitchRow(1, 3, "主题色跟随封面", Icons.Outlined.Palette, Color(0xFF8E4EC6), coverTheme, "按钮和高亮颜色取自当前歌曲封面") { settings.coverTheme.value = it }
         SwitchRow(2, 3, "液态玻璃导航栏", Icons.Outlined.BlurOn, Color(0xFF0090FF), glass, "关闭后底栏改用普通底色，更省电") { settings.liquidGlass.value = it }
 
+        if (glass) {
+            GroupHeader("玻璃通透度")
+            GlassClarityCard(settings)
+            GroupFooter("越通透，底栏后面的渐隐也越淡，压在封面上的文字会更难看清")
+        }
+
         GroupHeader("交互")
         SwitchRow(0, 2, "触感反馈", Icons.Outlined.Vibration, Color(0xFFF76B15), haptics, "切歌、拖动进度、点按按钮时轻微振动") { settings.haptics.value = it }
         SwitchRow(1, 2, "预见式返回", Icons.AutoMirrored.Outlined.ArrowBack, Color(0xFF12A594), predictiveBack, "返回手势时页面跟手滑开，可预览上一页") { settings.predictiveBack.value = it }
@@ -455,6 +472,71 @@ private fun AppearancePage(settings: Settings) {
             onPick = { settings.themeMode.value = it },
             onDismiss = { themeDialog = false },
         )
+    }
+}
+
+/** 通透度滑块。设置页背景是纯色，底栏上看不出变化，所以上面放一小块花的背景当预览。 */
+@Composable
+private fun GlassClarityCard(settings: Settings) {
+    val saved by settings.glassClarity.flow.collectAsStateWithLifecycle()
+    val backdrop = rememberLayerBackdrop()
+    val scheme = MaterialTheme.colorScheme
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .clip(groupShape(0, 1))
+            .background(scheme.surfaceContainer),
+    ) {
+        Box(Modifier.fillMaxWidth().height(120.dp), contentAlignment = Alignment.Center) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .clipToBounds()
+                    .layerBackdrop(backdrop)
+                    .drawBehind {
+                        drawRect(Brush.linearGradient(listOf(Color(0xFFFFB86B), Color(0xFFE5484D), Color(0xFF3E63DD))))
+                        val r = size.height
+                        drawCircle(Color(0xFFFFF1C9), r * 0.34f, Offset(size.width * 0.2f, r * 0.42f))
+                        drawCircle(Color(0xFF12A594), r * 0.42f, Offset(size.width * 0.52f, r * 0.82f))
+                        drawCircle(Color(0xFF1B1F3B), r * 0.3f, Offset(size.width * 0.78f, r * 0.36f))
+                    },
+            )
+            ProvideBackdrop(backdrop) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 28.dp)
+                        .height(DockHeight)
+                        .liquidGlass(RoundedCornerShape(50))
+                        .padding(horizontal = 22.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column {
+                        Text("歌名", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, color = scheme.onSurface)
+                        Text("歌手", style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
+                    }
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Slider(
+                value = saved.toFloat(),
+                onValueChange = { v ->
+                    val n = v.roundToInt()
+                    if (n != saved) settings.glassClarity.value = n
+                },
+                valueRange = 0f..100f,
+                modifier = Modifier.weight(1f).semantics { contentDescription = "玻璃通透度" },
+            )
+            Text(
+                "$saved%",
+                style = MaterialTheme.typography.bodyMedium,
+                color = scheme.onSurfaceVariant,
+                textAlign = TextAlign.End,
+                modifier = Modifier.width(52.dp),
+            )
+        }
     }
 }
 

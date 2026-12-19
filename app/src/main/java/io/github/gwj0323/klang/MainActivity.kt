@@ -50,7 +50,9 @@ class MainActivity : ComponentActivity() {
             val seed = palette.takeIf { coverTheme && player.song != null && it != io.github.gwj0323.klang.ui.CoverPalette.DEFAULT }?.accent
             val themeMode by vm.settings.themeMode.flow.collectAsStateWithLifecycle()
             val liquidGlass by vm.settings.liquidGlass.flow.collectAsStateWithLifecycle()
-            val systemDark = androidx.compose.foundation.isSystemInDarkTheme()
+            // 不在这里读值：拖滑块时只让玻璃控件自己重画，不重组整个界面
+            val glassClarity = vm.settings.glassClarity.flow.collectAsStateWithLifecycle()
+            val systemDark =androidx.compose.foundation.isSystemInDarkTheme()
             val dark = when (themeMode) {
                 "light" -> false
                 "dark" -> true
@@ -63,7 +65,10 @@ class MainActivity : ComponentActivity() {
                 enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
             }
             KlangTheme(seed = seed, darkTheme = dark) {
-                androidx.compose.runtime.CompositionLocalProvider(io.github.gwj0323.klang.ui.LocalGlassEnabled provides liquidGlass) {
+                androidx.compose.runtime.CompositionLocalProvider(
+                    io.github.gwj0323.klang.ui.LocalGlassEnabled provides liquidGlass,
+                    io.github.gwj0323.klang.ui.LocalGlassClarity provides glassClarity,
+                ) {
                     KlangApp(
                         vm = vm,
                         cloud = cloud,

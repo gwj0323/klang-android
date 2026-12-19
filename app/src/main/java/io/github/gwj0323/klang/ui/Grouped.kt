@@ -40,7 +40,7 @@ import androidx.compose.ui.unit.dp
 
 private val GroupRadius = 20.dp
 
-private fun groupShape(index: Int, count: Int): Shape = when {
+internal fun groupShape(index: Int, count: Int): Shape = when {
     count <= 1 -> RoundedCornerShape(GroupRadius)
     index == 0 -> RoundedCornerShape(topStart = GroupRadius, topEnd = GroupRadius)
     index == count - 1 -> RoundedCornerShape(bottomStart = GroupRadius, bottomEnd = GroupRadius)

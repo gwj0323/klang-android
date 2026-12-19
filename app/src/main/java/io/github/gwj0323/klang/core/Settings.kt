@@ -68,6 +68,8 @@ class Settings(context: Context) {
 
     /** 底栏 / 迷你播放器用液态玻璃（关掉则用普通半透明底，更省电）。 */
     val liquidGlass = bool("liquid_glass", true)
+    /** 液态玻璃的通透度 0..100：越大底色越淡、模糊越轻。 */
+    val glassClarity = int("glass_clarity", 30)
 
     /** USB 独占（Android 14+ bit-perfect）：接 USB DAC 时绕过系统混音和重采样。 */
     val usbExclusive = bool("usb_exclusive", false)
