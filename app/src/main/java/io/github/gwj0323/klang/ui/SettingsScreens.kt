@@ -457,7 +457,7 @@ private fun AppearancePage(settings: Settings) {
         if (glass) {
             GroupHeader("玻璃通透度")
             GlassClarityCard(settings)
-            GroupFooter("越通透，底栏后面的渐隐也越淡，压在封面上的文字会更难看清")
+            GroupFooter("越通透，压在封面上的文字越不容易看清")
         }
 
         GroupHeader("交互")

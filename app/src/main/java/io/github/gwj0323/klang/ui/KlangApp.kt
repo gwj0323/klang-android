@@ -497,29 +497,6 @@ fun KlangApp(
                 }
             }
 
-            // 底栏后面的渐隐：列表滚到底栏附近逐渐淡入背景色，文字不会从几个控件的缝隙里露出来
-            val scrimHeight by androidx.compose.animation.core.animateDpAsState(
-                navInset + DockBottom + DockHeight + 28.dp + if (player.song != null && !dockScroll.compact) DockHeight + DockGap else 0.dp,
-                Motion.emphasized(420), label = "dock-scrim",
-            )
-            // 玻璃调得越通透，渐隐越淡，到头完全没有；否则底栏四周一片实色，玻璃再透也看不出来
-            val glassClarity = LocalGlassClarity.current
-            val glassOn = LocalGlassEnabled.current
-            Box(
-                Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .height(scrimHeight)
-                    .graphicsLayer { alpha = if (glassOn) ((100 - glassClarity.value) / 70f).coerceIn(0f, 1f) else 1f }
-                    .background(
-                        androidx.compose.ui.graphics.Brush.verticalGradient(
-                            0f to background.copy(alpha = 0f),
-                            0.4f to background.copy(alpha = 0.8f),
-                            1f to background.copy(alpha = 0.96f),
-                        ),
-                    ),
-            )
-
             // 悬浮的玻璃底栏：迷你播放器 + 标签栏 + 搜索按钮。
             // 从播放页返回时等播放页滑走后再淡入，避免底部闪一下
             AnimatedVisibility(
