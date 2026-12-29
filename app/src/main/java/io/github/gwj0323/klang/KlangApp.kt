@@ -71,6 +71,9 @@ class AppGraph(context: Context) {
     /** 离线下载。 */
     val downloads by lazy { io.github.gwj0323.klang.data.DownloadStore(context, this) }
 
+    /** 检查新版本。 */
+    val updater = io.github.gwj0323.klang.core.UpdateChecker(context, http, settings)
+
     /** 播放服务报告的错误（带根本原因），界面订阅后弹提示。 */
     val playbackErrors = kotlinx.coroutines.flow.MutableSharedFlow<String>(extraBufferCapacity = 8)
 

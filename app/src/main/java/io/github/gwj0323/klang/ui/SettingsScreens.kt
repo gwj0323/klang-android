@@ -127,7 +127,7 @@ fun SettingsContent(
             SettingsPage.LYRICS -> item { LyricsPage(settings) }
             SettingsPage.APPEARANCE -> item { AppearancePage(settings) }
             SettingsPage.LIBRARY -> item { LibraryPage(settings, onRescan) }
-            SettingsPage.ABOUT -> item { AboutPage() }
+            SettingsPage.ABOUT -> item { AboutPage(settings, onMessage) }
         }
         item { Spacer(Modifier.height(24.dp)) }
     }
@@ -565,25 +565,38 @@ private fun LibraryPage(settings: Settings, onRescan: () -> Unit) {
 }
 
 @Composable
-private fun AboutPage() {
+private fun AboutPage(settings: Settings, onMessage: (String) -> Unit) {
     val context = LocalContext.current
-    val versionName = remember {
-        runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull().orEmpty()
-    }
+    val scope = rememberCoroutineScope()
+    val updater = remember { context.graph.updater }
+    val autoUpdate by settings.autoUpdateCheck.flow.collectAsStateWithLifecycle()
+    var checking by remember { mutableStateOf(false) }
+    val versionName = updater.currentVersion
     val crashCount = remember { io.github.gwj0323.klang.core.CrashLog.count(context) }
     fun open(url: String) = context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)))
     Column {
         Spacer(Modifier.height(12.dp))
         AboutCard(versionName)
         Spacer(Modifier.height(20.dp))
-        GroupRow(0, 3, "项目主页", icon = Icons.Outlined.Info, iconColor = Color(0xFF3E63DD), value = "GitHub", chevron = true) {
+        GroupRow(0, 4, "项目主页", icon = Icons.Outlined.Info, iconColor = Color(0xFF3E63DD), value = "GitHub", chevron = true) {
             open("https://github.com/gwj0323/klang-android")
         }
-        GroupRow(1, 3, "检查更新", icon = Icons.Outlined.SystemUpdate, iconColor = Color(0xFF30A46C), chevron = true) {
-            open("https://github.com/gwj0323/klang-android/releases")
-        }
         GroupRow(
-            2, 3, "导出崩溃日志", icon = Icons.Outlined.BugReport, iconColor = Color(0xFF8B8D98),
+            1, 4, "检查更新", icon = Icons.Outlined.SystemUpdate, iconColor = Color(0xFF30A46C),
+            value = if (checking) "正在检查…" else null, chevron = !checking,
+        ) {
+            if (!checking) scope.launch {
+                checking = true
+                // 有新版本时由更新弹窗显示
+                runCatching { updater.checkNow() }
+                    .onSuccess { if (!it) onMessage("已经是最新版本") }
+                    .onFailure { onMessage("连不上 GitHub，请稍后再试") }
+                checking = false
+            }
+        }
+        SwitchRow(2, 4, "自动检查更新", Icons.Outlined.Refresh, Color(0xFF12A594), autoUpdate, "每天最多查一次，有新的正式版时提示") { settings.autoUpdateCheck.value = it }
+        GroupRow(
+            3, 4, "导出崩溃日志", icon = Icons.Outlined.BugReport, iconColor = Color(0xFF8B8D98),
             value = if (crashCount > 0) "$crashCount 份" else "无", chevron = crashCount > 0,
         ) {
             val intent = io.github.gwj0323.klang.core.CrashLog.shareIntent(context)

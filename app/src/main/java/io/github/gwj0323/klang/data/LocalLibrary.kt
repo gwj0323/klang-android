@@ -16,7 +16,7 @@ import java.util.Locale
  */
 class LocalLibrary(private val context: Context) {
 
-    suspend fun queryTracks(): List<Song> = withContext(Dispatchers.IO) {
+    private suspend fun queryTracks(): List<Song> = withContext(Dispatchers.IO) {
         val collection = MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)
         val projection = arrayOf(
             MediaStore.Audio.Media._ID,
@@ -69,10 +69,21 @@ class LocalLibrary(private val context: Context) {
             }
         }
 
+        tracks
+    }
+
+    /**
+     * 整个曲库 = 手机里的音乐 + 下载的歌。下载的歌在媒体库里也有一条，这里换成平台那一份：
+     * 封面、歌词、红心和播放记录都跟在线时一致，也不会同一首出现两次。
+     */
+    suspend fun load(downloads: List<DownloadedSong>): List<Song> = withContext(Dispatchers.IO) {
+        val downloaded = downloads.filter { it.isShared }.mapNotNullTo(HashSet()) { it.uri.lastPathSegment }
+        val all = queryTracks().filterNot { it.id in downloaded } + downloads.map {
+            it.song.copy(dateAdded = it.atMs / 1000, folder = SharedMusic.FOLDER, unavailable = false)
+        }
         // 按当前语言排序：中文环境下按拼音
         val collator = Collator.getInstance(Locale.getDefault())
-        tracks.sortWith { a, b -> collator.compare(a.title, b.title) }
-        tracks
+        all.sortedWith { a, b -> collator.compare(a.title, b.title) }
     }
 
     private fun clean(s: String?): String {

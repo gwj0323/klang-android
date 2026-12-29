@@ -487,7 +487,7 @@ fun DownloadsContent(
         item {
             Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
                 // 标题栏已经写了“下载管理”，这里只说数量和占用
-                Text("已下载 ${items.size} 首 · ${formatBytes(total)}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("已下载 ${items.size} 首 · ${formatBytes(total)}\n保存在 Music/Klang，其他播放器也能看到", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(12.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     PlayButtons(songs, onPlay, onShuffle, null)
@@ -530,7 +530,7 @@ fun DownloadsContent(
             item { CenterMessage(Modifier.fillMaxWidth().padding(top = 40.dp), "还没有下载的歌曲") }
         }
         itemsIndexed(songs, key = { _, s -> "dl:" + s.key }) { i, s ->
-            SongRow(s, s.key == currentMediaId, { onPlay(songs, i) }, actions.copy(onRemove = onDelete))
+            SongRow(s, s.key == currentMediaId, { onPlay(songs, i) }, actions.copy(onRemove = onDelete, removeLabel = "删除下载"))
         }
     }
     if (confirmAll) AlertDialog(

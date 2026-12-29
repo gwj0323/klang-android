@@ -11,7 +11,7 @@ Windows 版在 [gwj0323/klang](https://github.com/gwj0323/klang)，两边各自�
 到 [Releases](https://github.com/gwj0323/klang-android/releases) 下载最新的 APK。需要 Android 10 或更高版本。
 
 - 标为 Latest 的是正式版，标为 Pre-release 的是测试版。
-- 没有自动更新，新版本要自己下载，覆盖安装即可。
+- 应用每天最多检查一次更新，有新的正式版时会提示（可在设置 → 关于里关闭）。下载后覆盖安装即可。
 - 现在用的是测试签名。以后换成正式签名时需要先卸载再安装，本地歌单和收听记录会丢失。
 
 ## 功能
@@ -23,6 +23,7 @@ Windows 版在 [gwj0323/klang](https://github.com/gwj0323/klang)，两边各自�
 - 哔哩哔哩：音乐区热门、收藏夹、稍后再看，只播放音频
 - 各平台的搜索、歌手页和专辑页，音质可选，取不到时自动降一档
 - 边听边缓存，也可以下载后离线播放
+- 下载的歌带歌名、歌手和封面，保存在手机的 `Music/Klang`，其他播放器也能放
 
 能听哪些歌、能选什么音质，取决于你在各平台的账号和会员。
 
@@ -50,7 +51,7 @@ Windows 版在 [gwj0323/klang](https://github.com/gwj0323/klang)，两边各自�
 
 Klang 没有自己的服务器，不收集数据，没有统计和广告。登录凭据加密保存在手机上。
 
-首页的排行榜和推荐来自网易云和 B站，所以不登录也会连接这两个平台。完整说明见[隐私声明](PRIVACY.md)。
+首页的排行榜和推荐来自网易云和 B站，所以不登录也会连接这两个平台。检查更新时会访问 GitHub。完整说明见[隐私声明](PRIVACY.md)。
 
 ## 从源码构建
 
@@ -90,6 +91,7 @@ APK 在 `app/build/outputs/apk/debug/`。debug 版的包名带 `.debug` 后缀�
 | :--- | :--- | :--- |
 | [AndroidX Media3、Jetpack Compose](https://github.com/androidx) | Apache-2.0 | 播放、界面 |
 | [AndroidLiquidGlass](https://github.com/Kyant0/AndroidLiquidGlass) | Apache-2.0 | 底栏的玻璃效果 |
+| [TagLib](https://github.com/taglib/taglib)（[安卓封装](https://github.com/Kyant0/taglib)） | LGPL-2.1 / MPL-1.1，封装为 Apache-2.0 | 给下载的歌写标签 |
 | [OkHttp](https://github.com/square/okhttp)、[Coil](https://github.com/coil-kt/coil)、[ZXing](https://github.com/zxing/zxing) | Apache-2.0 | 网络、图片、二维码 |
 | PyNCM（greats3an / mos9527，原仓库已下架） | Apache-2.0 | 网易云请求加密方式 |
 | [QQMusicApi](https://github.com/luren-dc/QQMusicApi) | GPL-3.0 | QQ 音乐请求格式 |

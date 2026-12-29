@@ -566,6 +566,9 @@ fun KlangApp(
     }
     }
 
+    val update by vm.update.collectAsStateWithLifecycle()
+    update?.let { UpdateDialog(it, onLater = vm::updateLater, onSkip = vm::skipUpdate) }
+
     pickFor?.let { songs ->
         PlaylistPickerSheet(
             playlists = playlists,

@@ -368,6 +368,19 @@ class PlaybackService : MediaLibraryService() {
                 player.play()
                 return
             }
+            // 下载的文件读不到了（被删，或刚搬到公共目录）：换成现在的地址，没有文件就在线播放
+            val song = item?.let(Song::fromMediaItem)
+            if (song != null && !song.isLocal && !isCloud && ioError && retriedKey != key) {
+                retriedKey = key
+                graph.downloads.forgetIfMissing(song.key)
+                val index = player.currentMediaItemIndex
+                val pos = player.currentPosition
+                player.replaceMediaItem(index, resolveItem(item))
+                player.seekTo(index, pos)
+                player.prepare()
+                player.play()
+                return
+            }
             retriedKey = null
             graph.playbackErrors.tryEmit("无法播放：" + rootCause(error))
             consecutive++
@@ -624,8 +637,8 @@ class PlaybackService : MediaLibraryService() {
         // 车机只传回 mediaId 时，用完整的歌曲信息重建
         val base = if (item.mediaMetadata.extras == null && item.requestMetadata.extras == null) song.toMediaItem() else item
         // 已下载：直接播本地文件
-        graph.downloads.fileFor(song.key)?.let { f ->
-            return base.buildUpon().setUri(Uri.fromFile(f)).setCustomCacheKey(null).build()
+        graph.downloads.uriFor(song.key)?.let { u ->
+            return base.buildUpon().setUri(u).setCustomCacheKey(null).build()
         }
         val b = base.buildUpon().setUri(song.playUri)
         // 缓存键带上音质：换了首选音质会重新下载

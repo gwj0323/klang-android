@@ -1,7 +1,10 @@
 package io.github.gwj0323.klang.data
 
 import android.content.Context
+import android.net.Uri
 import android.os.Environment
+import android.util.Log
+import androidx.core.net.toUri
 import androidx.media3.common.util.UnstableApi
 import io.github.gwj0323.klang.AppGraph
 import io.github.gwj0323.klang.model.Song
@@ -13,6 +16,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
@@ -21,8 +25,17 @@ import java.io.IOException
 import kotlin.coroutines.coroutineContext
 
 /** 一首已下载的歌。 */
-data class DownloadedSong(val song: Song, val path: String, val sizeBytes: Long, val quality: String, val atMs: Long) {
-    val file: File get() = File(path)
+data class DownloadedSong(
+    val song: Song,
+    /** content:// = 公共音乐目录里的文件；普通路径 = 0.8.6 及以前存在应用私有目录里、还没搬出来的。 */
+    val location: String,
+    val sizeBytes: Long,
+    val quality: String,
+    val atMs: Long,
+) {
+    val isShared: Boolean get() = location.startsWith("content://")
+    val file: File get() = File(location)
+    val uri: Uri get() = if (isShared) location.toUri() else Uri.fromFile(file)
 }
 
 /** 下载队列里一首歌的状态。 */
@@ -33,13 +46,15 @@ sealed interface DownloadState {
 }
 
 /**
- * 离线下载：把云端歌曲按当前首选音质完整下载到应用专属的音乐目录（卸载时一起删除，不需要存储权限），
- * 歌词顺带缓存。播放时优先用本地文件，没网也能听。逐首排队下载。
+ * 离线下载：把云端歌曲按当前首选音质完整下载，写好标签后放进公共的 Music/Klang（见 [SharedMusic]），
+ * 曲库和其他播放器都能看到。歌词顺带缓存。播放时优先用本地文件，没网也能听。逐首排队下载。
  */
 @androidx.annotation.OptIn(UnstableApi::class)
 class DownloadStore(private val context: Context, private val graph: AppGraph) {
     private val index = File(context.filesDir, "downloads.json")
-    val dir: File
+    private val shared = SharedMusic(context, graph.http)
+    /** 应用私有目录：下载中的临时文件放这里；0.8.6 及以前下载好的歌也在这里。 */
+    private val workDir: File
         get() = (context.getExternalFilesDir(Environment.DIRECTORY_MUSIC) ?: File(context.filesDir, "downloads")).apply { mkdirs() }
 
     private val _items = MutableStateFlow<List<DownloadedSong>>(emptyList())
@@ -58,8 +73,10 @@ class DownloadStore(private val context: Context, private val graph: AppGraph) {
 
     init {
         // 索引在后台读，播放服务查本地文件走 fileFor（内存里没有时直接看索引里的路径）
-        graph.appScope.launch(Dispatchers.IO) {
-            val list = runCatching { parse(JSONArray(index.readText())) }.getOrDefault(emptyList()).filter { it.file.isFile }
+        val loaded = graph.appScope.launch(Dispatchers.IO) {
+            // 上次没下完的半截文件
+            workDir.listFiles()?.filter { it.name.endsWith(".part") }?.forEach { it.delete() }
+            val list = runCatching { parse(JSONArray(index.readText())) }.getOrDefault(emptyList()).filter { it.isShared || it.file.isFile }
             // 读索引期间可能已经有歌下完了：合并而不是覆盖
             synchronized(this@DownloadStore) {
                 val fresh = _items.value
@@ -69,14 +86,18 @@ class DownloadStore(private val context: Context, private val graph: AppGraph) {
         // 索引写盘只留最新一份，按顺序写，避免两次保存交错时旧列表盖掉新列表
         graph.appScope.launch(Dispatchers.IO) {
             for (list in saves) {
-                runCatching {
-                    index.writeAtomically(JSONArray().apply {
-                        list.forEach { put(JSONObject().put("song", it.song.toJson()).put("path", it.path).put("size", it.sizeBytes).put("q", it.quality).put("at", it.atMs)) }
-                    }.toString())
-                }
+                runCatching { writeIndex(list) }
+            }
+        }
+        // 旧版本下载的歌逐首搬到公共音乐目录
+        graph.appScope.launch(Dispatchers.IO) {
+            loaded.join()
+            for (item in _items.value.filterNot { it.isShared }) {
+                runCatching { moveToShared(item) }.onFailure { Log.w("Downloads", "搬移失败，下次启动再试：${item.file.name}", it) }
             }
         }
         graph.appScope.launch(Dispatchers.IO) {
+            loaded.join()
             for (song in queue) {
                 if (song.key !in _tasks.value) continue // 已取消
                 runCatching { download(song) }
@@ -92,8 +113,23 @@ class DownloadStore(private val context: Context, private val graph: AppGraph) {
     /** 队列里某个任务对应的歌（显示歌名用）。 */
     fun songOf(key: String): Song? = synchronized(pending) { pending[key] }
 
-    /** 已下载的本地文件；没有则 null。 */
-    fun fileFor(key: String): File? = _items.value.firstOrNull { it.song.key == key }?.file?.takeIf { it.isFile }
+    /** 已下载歌曲的地址；没有则 null。不查文件在不在（整个队列会逐首调用），文件没了由播放出错时处理。 */
+    fun uriFor(key: String): Uri? = _items.value.firstOrNull { it.song.key == key }?.uri
+
+    private fun missing(item: DownloadedSong) = if (item.isShared) !shared.exists(item.uri) else !item.file.isFile
+
+    /** 去掉文件已经不在的记录（用户在文件管理器或其他播放器里删了）。 */
+    fun reconcile() {
+        val gone = _items.value.filter(::missing)
+        if (gone.isNotEmpty()) synchronized(this) { publish(_items.value - gone.toSet()) }
+    }
+
+    /** 播放这首的本地文件失败时：文件确实没了就去掉记录，之后改为在线播放。 */
+    fun forgetIfMissing(key: String) {
+        val item = _items.value.firstOrNull { it.song.key == key } ?: return
+        val ok = if (item.isShared) shared.readable(item.uri) else item.file.isFile
+        if (!ok) synchronized(this) { publish(_items.value - item) }
+    }
 
     /** 加入下载队列：只收云端、没下过、也没在队列里的歌。返回加入的数量。 */
     fun enqueue(songs: List<Song>): Int {
@@ -128,19 +164,12 @@ class DownloadStore(private val context: Context, private val graph: AppGraph) {
         synchronized(pending) { pending.clear() }
     }
 
-    fun delete(key: String) {
-        synchronized(this) {
-            val item = _items.value.firstOrNull { it.song.key == key } ?: return
-            item.file.delete()
-            publish(_items.value - item)
-        }
-    }
-
-    fun deleteAll() {
-        synchronized(this) {
-            _items.value.forEach { it.file.delete() }
-            publish(emptyList())
-        }
+    /** 删除下载的文件，返回没删掉的数量（重装应用后，以前下载的文件系统不让删）。 */
+    suspend fun delete(items: List<DownloadedSong>): Int = withContext(Dispatchers.IO) {
+        val done = items.filter { if (it.isShared) shared.delete(it.uri) else it.file.delete() || !it.file.exists() }
+        val keys = done.mapTo(HashSet()) { it.song.key }
+        synchronized(this@DownloadStore) { publish(_items.value.filterNot { it.song.key in keys }) }
+        items.size - done.size
     }
 
     val totalBytes: Long get() = _items.value.sumOf { it.sizeBytes }
@@ -151,9 +180,7 @@ class DownloadStore(private val context: Context, private val graph: AppGraph) {
         // B 站音频是 .m4s（MP4 容器的音频轨），存成 .m4a 方便其他播放器识别
         val ext = url.substringBefore('?').substringAfterLast('.', "mp3").lowercase().takeIf { it.length in 2..4 }
             ?.let { if (it == "m4s") "m4a" else it } ?: "mp3"
-        val name = (song.artist.ifEmpty { "未知歌手" } + " - " + song.title).replace(Regex("[\\\\/:*?\"<>|]"), "_").take(80)
-        val target = File(dir, "$name [${song.source.key}-${song.id}].$ext")
-        val tmp = File(dir, target.name + ".part")
+        val tmp = File(workDir, song.key.replace(Regex("[^A-Za-z0-9_-]"), "_") + ".part")
         val req = Request.Builder().url(url).apply { headers.forEach { (k, v) -> header(k, v) } }.build()
         try {
         graph.http.newCall(req).execute().use { rsp ->
@@ -189,13 +216,50 @@ class DownloadStore(private val context: Context, private val graph: AppGraph) {
             tmp.delete()
             throw e
         }
-        target.delete()
-        if (!tmp.renameTo(target)) throw IOException("无法保存文件")
+        val item = try {
+            share(tmp, song, ext, quality, System.currentTimeMillis())
+        } finally {
+            tmp.delete()
+        }
         // 顺便把歌词缓存下来，离线也有歌词
         runCatching { graph.lyrics.load(song, allowOnline = true) }
-        val item = DownloadedSong(song, target.absolutePath, target.length(), quality, System.currentTimeMillis())
         synchronized(this) { publish(_items.value.filterNot { it.song.key == song.key } + item) }
         _tasks.update { it - song.key }
+    }
+
+    /** 写标签并放进公共音乐目录。 */
+    private fun share(tmp: File, song: Song, ext: String, quality: String, atMs: Long): DownloadedSong {
+        shared.writeTags(tmp, song)
+        val uri = shared.publish(tmp, song, shared.extensionOf(tmp, ext))
+        return DownloadedSong(song, uri.toString(), tmp.length(), quality, atMs)
+    }
+
+    /** 先复制、登记好，再删旧文件：中途断掉也不会丢歌。 */
+    private fun moveToShared(old: DownloadedSong) {
+        val tmp = File(workDir, "move.part")
+        try {
+            old.file.copyTo(tmp, overwrite = true)
+            val new = share(tmp, old.song, old.file.extension.ifEmpty { "mp3" }, old.quality, old.atMs)
+            val list = synchronized(this) {
+                // 搬的过程中被用户删掉了
+                if (old !in _items.value) null
+                else _items.value.map { if (it == old) new else it }.also { publish(it) }
+            }
+            if (list == null) {
+                shared.delete(new.uri)
+                return
+            }
+            writeIndex(list)
+            old.file.delete()
+        } finally {
+            tmp.delete()
+        }
+    }
+
+    private fun writeIndex(list: List<DownloadedSong>) = synchronized(index) {
+        index.writeAtomically(JSONArray().apply {
+            list.forEach { put(JSONObject().put("song", it.song.toJson()).put("path", it.location).put("size", it.sizeBytes).put("q", it.quality).put("at", it.atMs)) }
+        }.toString())
     }
 
     /** 调用方需持有 this 的锁（读改写 _items）。 */

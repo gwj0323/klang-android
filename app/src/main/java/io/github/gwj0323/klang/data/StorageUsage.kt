@@ -11,7 +11,7 @@ import java.io.File
 /** 存储占用的一类。 */
 enum class StorageKind(val label: String, val hint: String, val clearable: Boolean) {
     AUDIO("歌曲缓存", "听过的云端歌曲，再听时不用重新下载", true),
-    DOWNLOADS("已下载歌曲", "离线下载的歌曲文件", false),
+    DOWNLOADS("已下载歌曲", "保存在手机的 Music/Klang 文件夹", false),
     IMAGES("封面图片", "歌单、专辑和歌手图片", true),
     LYRICS("歌词", "下载过的歌词和翻译", true),
     LISTS("歌单列表", "首页和歌单内容的离线副本", true),
@@ -47,7 +47,7 @@ object StorageScanner {
         StorageUsage(
             parts = linkedMapOf(
                 StorageKind.AUDIO to audio,
-                StorageKind.DOWNLOADS to sizeOf(g.downloads.dir),
+                StorageKind.DOWNLOADS to g.downloads.totalBytes,
                 StorageKind.IMAGES to images,
                 StorageKind.LYRICS to sizeOf(File(files, "lyrics")),
                 StorageKind.LISTS to sizeOf(File(files, "cloud_lists")),

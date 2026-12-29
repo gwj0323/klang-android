@@ -12,8 +12,8 @@ android {
         applicationId = "io.github.gwj0323.klang"
         minSdk = 29
         targetSdk = 37
-        versionCode = 34
-        versionName = "0.8.6"
+        versionCode = 35
+        versionName = "0.9.0"
     }
 
     buildTypes {
@@ -71,6 +71,8 @@ dependencies {
     implementation(libs.zxing.core)
     implementation(libs.androidx.palette)
     implementation(libs.kyant.backdrop)
+    // 给下载的歌写歌名、歌手和封面标签
+    implementation(libs.kyant.taglib)
     // 基线配置文件：安装时按 baseline-prof.txt 预编译启动和常用页面的代码，冷启动和首次滑动更快
     implementation(libs.androidx.profileinstaller)
     baselineProfile(project(":baselineprofile"))

@@ -12,6 +12,7 @@ coil = "3.6.2"
 zxing = "3.5.3"
 palette = "1.0.0"
 backdrop = "2.0.1"
+taglib = "1.0.6"
 benchmark = "1.5.0"
 profileinstaller = "1.4.1"
 uiautomator = "2.4.1"
@@ -38,6 +39,7 @@ coil-network-okhttp = { group = "io.coil-kt.coil3", name = "coil-network-okhttp"
 zxing-core = { group = "com.google.zxing", name = "core", version.ref = "zxing" }
 androidx-palette = { group = "androidx.palette", name = "palette-ktx", version.ref = "palette" }
 kyant-backdrop = { group = "io.github.kyant0", name = "backdrop", version.ref = "backdrop" }
+kyant-taglib = { group = "io.github.kyant0", name = "taglib", version.ref = "taglib" }
 androidx-profileinstaller = { group = "androidx.profileinstaller", name = "profileinstaller", version.ref = "profileinstaller" }
 androidx-benchmark-macro-junit4 = { group = "androidx.benchmark", name = "benchmark-macro-junit4", version.ref = "benchmark" }
 androidx-uiautomator = { group = "androidx.test.uiautomator", name = "uiautomator", version.ref = "uiautomator" }

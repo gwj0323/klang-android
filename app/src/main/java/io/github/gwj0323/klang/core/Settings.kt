@@ -89,6 +89,12 @@ class Settings(context: Context) {
     /** 曲库打开时默认显示的页面（LibraryView 名）。 */
     val libraryDefaultView = string("library_default_view", "Playlists")
 
+    /** 自动检查更新：每天最多一次，只提示正式版。 */
+    val autoUpdateCheck = bool("auto_update_check", true)
+    val lastUpdateCheck = long("last_update_check", 0)
+    /** 用户选了“跳过”的版本，自动检查时不再提示。 */
+    val skippedVersion = string("skipped_version", "")
+
     inner class Pref<T>(
         private val key: String,
         initial: T,

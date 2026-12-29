@@ -372,7 +372,7 @@ class CloudViewModel(app: Application) : AndroidViewModel(app) {
                             SongSource.NETEASE -> netease.search(q)
                             SongSource.QQ -> qq.search(q)
                             SongSource.BILIBILI -> bili.search(q)
-                            SongSource.LOCAL -> g.localLibrary.queryTracks().filter {
+                            SongSource.LOCAL -> g.localLibrary.load(g.downloads.items.value).filter {
                                 it.title.contains(q, true) || it.artist.contains(q, true) || it.album.contains(q, true)
                             }
                         }

@@ -85,6 +85,7 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         // 每次回到前台都重新查一次 MediaStore，新拷进来的歌能马上出现
         if (hasAudioPermission()) vm.refreshLibrary()
+        vm.autoCheckUpdate()
     }
 
     private fun hasAudioPermission() =

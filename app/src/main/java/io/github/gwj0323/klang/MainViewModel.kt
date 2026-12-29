@@ -201,15 +201,44 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---- 曲库 ----
 
+    private var libraryJob: Job? = null
+
     fun refreshLibrary() {
-        viewModelScope.launch {
-            if (_library.value !is LibraryState.Ready) _library.value = LibraryState.Loading
-            _library.value = runCatching { g.localLibrary.queryTracks() }.fold(
+        libraryJob?.cancel()
+        if (_library.value !is LibraryState.Ready) _library.value = LibraryState.Loading
+        libraryJob = viewModelScope.launch {
+            val result = runCatching {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { g.downloads.reconcile() }
+                g.localLibrary.load(g.downloads.items.value)
+            }
+            if (!isActive) return@launch
+            _library.value = result.fold(
                 onSuccess = { LibraryState.Ready(it) },
                 onFailure = { LibraryState.Error(it.message.orEmpty()) },
             )
         }
     }
+
+    init {
+        // 下载完成 / 删除后曲库跟着变；连着下载很多首时合并成一次
+        viewModelScope.launch {
+            g.downloads.items.drop(1).collectLatest {
+                delay(400)
+                if (_library.value !is LibraryState.NeedsPermission) refreshLibrary()
+            }
+        }
+    }
+
+    // ---- 检查更新 ----
+
+    val update = g.updater.available
+
+    fun autoCheckUpdate() {
+        viewModelScope.launch { g.updater.autoCheck() }
+    }
+
+    fun updateLater() = g.updater.later()
+    fun skipUpdate() = g.updater.skip()
 
     fun onPermissionDenied(permanently: Boolean) {
         _library.value = LibraryState.NeedsPermission(permanently)
@@ -291,8 +320,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _messages.tryEmit(if (n > 0) "开始下载 $n 首" else "已在下载列表里")
     }
 
-    fun deleteDownload(song: Song) = g.downloads.delete(song.key)
-    fun deleteAllDownloads() = g.downloads.deleteAll()
+    fun deleteDownload(song: Song) = deleteDownloads(g.downloads.items.value.filter { it.song.key == song.key })
+    fun deleteAllDownloads() = deleteDownloads(g.downloads.items.value)
+
+    private fun deleteDownloads(items: List<io.github.gwj0323.klang.data.DownloadedSong>) {
+        g.appScope.launch {
+            val left = g.downloads.delete(items)
+            if (left > 0) _messages.tryEmit("有 $left 首删不掉，请在文件管理器的 Music/Klang 里删除")
+        }
+    }
     fun cancelDownload(key: String) = g.downloads.cancel(key)
     fun cancelAllDownloads() = g.downloads.cancelAll()
     fun retryDownloads() = g.downloads.retryFailed()

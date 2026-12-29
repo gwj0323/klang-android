@@ -66,6 +66,7 @@ data class SongActions(
     val onToggleFavorite: (Song) -> Unit,
     /** 在歌单详情里：从这个歌单移除。 */
     val onRemove: ((Song) -> Unit)? = null,
+    val removeLabel: String = "从歌单移除",
     /** 云端歌曲：查看歌手 / 专辑、相似歌曲电台、下载。 */
     val onArtist: ((Song) -> Unit)? = null,
     val onAlbum: ((Song) -> Unit)? = null,
@@ -209,7 +210,7 @@ fun SongActionSheet(song: Song, actions: SongActions, onDismiss: () -> Unit) {
                 if (song.cloudAlbumId != null && song.album.isNotBlank()) actions.onAlbum?.let { f -> item(Icons.Default.Album, "专辑：${song.album}") { f(song) } }
             }
         }
-        actions.onRemove?.let { remove -> item(Icons.Default.Delete, "从歌单移除") { remove(song) } }
+        actions.onRemove?.let { remove -> item(Icons.Default.Delete, actions.removeLabel) { remove(song) } }
         Spacer(Modifier.height(24.dp))
     }
 }
