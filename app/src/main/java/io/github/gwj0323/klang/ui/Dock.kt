@@ -77,6 +77,7 @@ fun GlassDock(
     modifier: Modifier = Modifier,
 ) {
     val p by animateFloatAsState(if (compact) 1f else 0f, Motion.emphasized(420), label = "dock")
+    val haptic = rememberHaptics()
     val hasSong = player.song != null
     // 标签栏、搜索按钮、迷你播放器同一高度
     val circle = DockHeight
@@ -91,7 +92,7 @@ fun GlassDock(
             GlassTabBar(
                 items = tabItems,
                 selected = selected,
-                onSelect = onSelect,
+                onSelect = { haptic(HapticKind.Tap); onSelect(it) },
                 fullWidth = tabFull,
                 collapse = p,
                 onExpand = onExpand,
@@ -101,7 +102,7 @@ fun GlassDock(
                 icon = Icons.Default.Search,
                 description = "搜索",
                 selected = searchSelected,
-                onClick = onSearch,
+                onClick = { haptic(HapticKind.Tap); onSearch() },
                 modifier = Modifier.align(Alignment.BottomEnd),
             )
             // 没有歌时展开态不显示迷你播放器，收起态显示“未在播放”占位
@@ -110,9 +111,9 @@ fun GlassDock(
                     state = player,
                     compact = compact,
                     onOpen = onOpenPlayer,
-                    onTogglePlay = onTogglePlay,
-                    onNext = onNext,
-                    onPrevious = onPrevious,
+                    onTogglePlay = { haptic(HapticKind.Tap); onTogglePlay() },
+                    onNext = { haptic(HapticKind.Tap); onNext() },
+                    onPrevious = { haptic(HapticKind.Tap); onPrevious() },
                     modifier = Modifier
                         .offset(x = lerp(0.dp, circle + gap, p), y = lerp(0.dp, (circle - mini) / 2, p))
                         .width(lerp(full, full - (circle + gap) * 2, p))

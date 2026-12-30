@@ -93,6 +93,7 @@
 | 通知（`POST_NOTIFICATIONS`，Android 13 及以上） | 显示播放通知 | 可拒绝 |
 | 网络访问、查看网络状态（`INTERNET`、`ACCESS_NETWORK_STATE`） | 访问第 3 节所列服务 | 安装时授予 |
 | 前台服务、保持唤醒（`FOREGROUND_SERVICE`、`FOREGROUND_SERVICE_MEDIA_PLAYBACK`、`WAKE_LOCK`） | 后台和锁屏状态下持续播放 | 安装时授予 |
+| 振动（`VIBRATE`） | 触感反馈 | 安装时授予，可在应用内关闭触感反馈 |
 
 本地歌词文件夹由用户通过系统文件选择器授权，本应用仅能访问用户选定的文件夹。本应用不申请位置、通讯录、麦克风、相机或电话权限。
 

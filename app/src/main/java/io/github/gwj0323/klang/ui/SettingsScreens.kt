@@ -441,6 +441,13 @@ private fun AppearancePage(settings: Settings) {
     val coverTheme by settings.coverTheme.flow.collectAsStateWithLifecycle()
     val glass by settings.liquidGlass.flow.collectAsStateWithLifecycle()
     val haptics by settings.haptics.flow.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    // 从系统设置回来时重新看一次
+    var hapticsOff by remember { mutableStateOf(systemHapticsOff(context)) }
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
+        hapticsOff = systemHapticsOff(context)
+        onPauseOrDispose {}
+    }
     val predictiveBack by settings.predictiveBack.flow.collectAsStateWithLifecycle()
     var themeDialog by remember { mutableStateOf(false) }
     val themeModes = listOf("system" to "跟随系统", "light" to "浅色", "dark" to "深色")
@@ -460,7 +467,11 @@ private fun AppearancePage(settings: Settings) {
         }
 
         GroupHeader("交互")
-        SwitchRow(0, 2, "触感反馈", Icons.Outlined.Vibration, Color(0xFFF76B15), haptics, "切歌、拖动进度、点按按钮时轻微振动") { settings.haptics.value = it }
+        SwitchRow(0, 2, "触感反馈", Icons.Outlined.Vibration, Color(0xFFF76B15), haptics, if (haptics && hapticsOff) "系统的触摸振动关着，要先在系统设置里打开" else "切歌、拖动进度、点按按钮时轻微振动") {
+            settings.haptics.value = it
+            // 打开时马上振一下，能直接感觉到
+            if (it) vibrate(context, HapticKind.Toggle)
+        }
         SwitchRow(1, 2, "预见式返回", Icons.AutoMirrored.Outlined.ArrowBack, Color(0xFF12A594), predictiveBack, "返回手势时页面跟手滑开，可预览上一页") { settings.predictiveBack.value = it }
     }
     if (themeDialog) {
@@ -616,8 +627,10 @@ private fun SwitchRow(
     subtitle: String?,
     onChange: (Boolean) -> Unit,
 ) {
+    val haptic = rememberHaptics()
+    val change = { on: Boolean -> haptic(HapticKind.Toggle); onChange(on) }
     GroupRow(
         index, count, title, icon = icon, iconColor = color, subtitle = subtitle,
-        trailing = { Switch(checked = checked, onCheckedChange = onChange) },
-    ) { onChange(!checked) }
+        trailing = { Switch(checked = checked, onCheckedChange = change) },
+    ) { change(!checked) }
 }

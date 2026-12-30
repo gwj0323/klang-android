@@ -371,10 +371,10 @@ fun NowPlayingScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(onClick = vm::toggleShuffle) {
+                IconButton(onClick = { haptic(HapticKind.Toggle); vm.toggleShuffle() }) {
                     Icon(Icons.Default.Shuffle, "随机", tint = if (state.shuffle) palette.accent else Color.White.copy(alpha = 0.6f))
                 }
-                Box(Modifier.size(56.dp).bouncyClick { previousAt = android.os.SystemClock.uptimeMillis(); vm.previous() }, contentAlignment = Alignment.Center) {
+                Box(Modifier.size(56.dp).bouncyClick { haptic(HapticKind.Tap); previousAt = android.os.SystemClock.uptimeMillis(); vm.previous() }, contentAlignment = Alignment.Center) {
                     Icon(Icons.Default.SkipPrevious, "上一首", tint = Color.White, modifier = Modifier.size(38.dp))
                 }
                 // 白色圆形播放键：按下缩小回弹，不用水波纹（水波纹是方形的，会在圆外露出阴影）
@@ -387,10 +387,10 @@ fun NowPlayingScreen(
                 ) {
                     PlayPauseIcon(state.isPlaying, Color.Black, 40.dp)
                 }
-                Box(Modifier.size(56.dp).bouncyClick(enabled = state.hasNext, onClick = vm::next), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(56.dp).bouncyClick(enabled = state.hasNext) { haptic(HapticKind.Tap); vm.next() }, contentAlignment = Alignment.Center) {
                     Icon(Icons.Default.SkipNext, "下一首", tint = Color.White.copy(alpha = if (state.hasNext) 1f else 0.4f), modifier = Modifier.size(38.dp))
                 }
-                IconButton(onClick = vm::cycleRepeat) {
+                IconButton(onClick = { haptic(HapticKind.Toggle); vm.cycleRepeat() }) {
                     Icon(
                         if (state.repeatMode == Player.REPEAT_MODE_ONE) Icons.Default.RepeatOne else Icons.Default.Repeat,
                         "循环",
@@ -517,14 +517,20 @@ private fun SpectrumChart(db: FloatArray, nyquist: Float, cutoff: Float) {
 
 @Composable
 private fun ImmersiveSeekBar(positionMs: Long, durationMs: Long, onSeek: (Long) -> Unit) {
+    val haptic = rememberHaptics()
     var dragging by remember { mutableStateOf<Float?>(null) }
     val duration = durationMs.coerceAtLeast(1)
     val fraction = dragging ?: (positionMs.toFloat() / duration).coerceIn(0f, 1f)
     Column(Modifier.padding(horizontal = 24.dp)) {
         Slider(
             value = fraction,
-            onValueChange = { dragging = it },
+            onValueChange = {
+                // 拿起滑块、松手各振一下，拖动途中不振
+                if (dragging == null) haptic(HapticKind.Tap)
+                dragging = it
+            },
             onValueChangeFinished = {
+                if (dragging != null) haptic(HapticKind.Tap)
                 dragging?.let { onSeek((it * duration).toLong()) }
                 dragging = null
             },

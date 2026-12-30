@@ -138,9 +138,7 @@ fun GlassTabBar(
 
         val showPill = selected >= 0
         val moving by remember(drag, glow) {
-            derivedStateOf {
-                drag.pressProgress > 0.001f || abs(drag.scaleX - 1f) > 0.002f || abs(drag.scaleY - 1f) > 0.002f || glow.pressProgress > 0.001f
-            }
+            derivedStateOf { drag.active || glow.active }
         }
         val refract = canRefract && moving && showPill && collapse == 0f
         fun fade() = (1f - collapse * 1.8f).coerceIn(0f, 1f)
@@ -198,23 +196,23 @@ fun GlassTabBar(
             }
         }
 
-        // 2. 看不见的一层：强调色图标连同栏的玻璃，只给鼓起的胶囊取像用
+        // 2. 看不见的一层：强调色图标连同栏的玻璃，只给鼓起的胶囊取像用。
+        // 玻璃和上面那层完全一样，胶囊落回静止画法时才接得上，不会闪一下
         val tabs = rememberLayerBackdrop()
         if (refract) {
             Box(
                 Modifier
-                    .align(Alignment.Center)
                     .clearAndSetSemantics {}
                     .graphicsLayer { alpha = 0f }
                     .layerBackdrop(tabs)
                     .graphicsLayer { translationX = panelOffset }
                     .width(fw)
-                    .height(PillHeight)
-                    .liquidGlass(shape, press = { drag.pressProgress })
+                    .fillMaxHeight()
+                    .liquidGlass(shape)
                     .clip(shape)
                     .then(glow.modifier),
             ) {
-                TabRow(items, accent, Modifier.fillMaxSize().padding(horizontal = BarInset), itemScale = { lerp(1f, 1.2f, drag.pressProgress) })
+                TabRow(items, accent, Modifier.fillMaxSize().padding(BarInset), itemScale = { lerp(1f, 1.2f, drag.pressProgress) })
             }
         }
 

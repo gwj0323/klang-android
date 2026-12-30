@@ -84,8 +84,6 @@ val LocalGlassClarity = staticCompositionLocalOf<androidx.compose.runtime.State<
 fun Modifier.liquidGlass(
     shape: Shape,
     strong: Boolean = true,
-    /** 折射和高光的强度 0..1，不给就是一直全开。 */
-    press: (() -> Float)? = null,
     layerBlock: (androidx.compose.ui.graphics.GraphicsLayerScope.() -> Unit)? = null,
 ): Modifier {
     val backdrop = LocalBackdrop.current
@@ -113,10 +111,8 @@ fun Modifier.liquidGlass(
             vibrancy()
             blur(blurRadius.toPx())
             // 色散要多采样三次，开销大、肉眼几乎看不出来，关掉
-            val p = press?.invoke() ?: 1f
-            lens(refractionHeight = 24.dp.toPx() * p, refractionAmount = 24.dp.toPx() * p, chromaticAberration = false)
+            lens(refractionHeight = 24.dp.toPx(), refractionAmount = 24.dp.toPx(), chromaticAberration = false)
         },
-        highlight = { com.kyant.backdrop.highlight.Highlight.Default.let { h -> if (press != null) h.copy(alpha = press()) else h } },
         layerBlock = layerBlock,
         onDrawSurface = { drawRect(tint) },
         // 不画外阴影：底栏淡入淡出时，阴影会先于玻璃出现，在屏幕底部闪一下

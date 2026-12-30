@@ -72,6 +72,11 @@ internal class DampedDragAnimation(
     val scaleY: Float get() = scaleYAnimation.value
     val velocity: Float get() = velocityAnimation.value
 
+    /** 按着，或任何一段动画还没停稳。不能拿数值判断：回弹时数值会几次经过终点。 */
+    val active: Boolean
+        get() = pressAnimation.value > 0f || pressAnimation.isRunning || valueAnimation.isRunning ||
+            scaleXAnimation.isRunning || scaleYAnimation.isRunning || velocityAnimation.isRunning
+
     val modifier: Modifier = Modifier.pointerInput(Unit) {
         inspectDragGestures(
             onDragStart = { press() },
@@ -101,6 +106,8 @@ internal class DampedDragAnimation(
             launch { pressAnimation.animateTo(0f, pressSpec) }
             launch { scaleXAnimation.animateTo(1f, scaleXSpec) }
             launch { scaleYAnimation.animateTo(1f, scaleYSpec) }
+            // 残留的速度会让胶囊停下后仍被拉长一点
+            launch { velocityAnimation.animateTo(0f, velocitySpec) }
         }
     }
 
@@ -139,7 +146,7 @@ internal class InteractiveHighlight(
     private val positionAnimation = Animatable(Offset.Zero, Offset.VectorConverter, Offset.VisibilityThreshold)
     private var startPosition = Offset.Zero
 
-    val pressProgress: Float get() = pressAnimation.value
+    val active: Boolean get() = pressAnimation.value > 0f || pressAnimation.isRunning
 
     private val shader = if (isRuntimeShaderSupported()) {
         RuntimeShader(
