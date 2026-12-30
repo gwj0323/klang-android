@@ -112,6 +112,9 @@ fun NowPlayingScreen(
     val showRoma by vm.settings.showRoma.flow.collectAsStateWithLifecycle()
     val onlineLyrics by vm.settings.onlineLyrics.flow.collectAsStateWithLifecycle()
     val song = state.song
+    val queue by vm.queue.collectAsStateWithLifecycle()
+    // 最近一次点“上一首”的时间：封面据此从左边滑入
+    var previousAt by remember { androidx.compose.runtime.mutableLongStateOf(0L) }
 
     val palette = rememberCoverPalette(song)
     val pager = rememberPagerState(pageCount = { 2 })
@@ -235,12 +238,13 @@ fun NowPlayingScreen(
                         verticalArrangement = Arrangement.Center,
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        SongArtwork(
-                            song,
+                        SlidingArtwork(
+                            state,
+                            queue,
+                            { android.os.SystemClock.uptimeMillis() - previousAt < 1500 },
                             coverShape(visiblePercent = 6f, hiddenPercent = 50f),
                             Modifier.fillMaxWidth().aspectRatio(1f).then(if (song != null) Modifier.sharedCover(song.key) else Modifier)
                                 .clickable { scope.launch { pager.animateScrollToPage(1) } },
-                            large = true,
                         )
                         Spacer(Modifier.height(24.dp))
                         // 封面页下方显示当前一句歌词
@@ -370,7 +374,7 @@ fun NowPlayingScreen(
                 IconButton(onClick = vm::toggleShuffle) {
                     Icon(Icons.Default.Shuffle, "随机", tint = if (state.shuffle) palette.accent else Color.White.copy(alpha = 0.6f))
                 }
-                Box(Modifier.size(56.dp).bouncyClick(onClick = vm::previous), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(56.dp).bouncyClick { previousAt = android.os.SystemClock.uptimeMillis(); vm.previous() }, contentAlignment = Alignment.Center) {
                     Icon(Icons.Default.SkipPrevious, "上一首", tint = Color.White, modifier = Modifier.size(38.dp))
                 }
                 // 白色圆形播放键：按下缩小回弹，不用水波纹（水波纹是方形的，会在圆外露出阴影）

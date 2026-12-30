@@ -158,7 +158,6 @@ private fun LazyListScope.settingsHome(cloud: CloudViewModel, onOpenPage: (Setti
             GroupRow(i, pages.size, p.title, icon = p.icon, iconColor = p.color, subtitle = p.subtitle, chevron = true) { onOpenPage(p) }
         }
     }
-    item { GroupFooter("第三方客户端，与网易云音乐、QQ 音乐、哔哩哔哩无关") }
 }
 
 // ---------------- 各分类 ----------------
@@ -602,7 +601,6 @@ private fun AboutPage(settings: Settings, onMessage: (String) -> Unit) {
             val intent = io.github.gwj0323.klang.core.CrashLog.shareIntent(context)
             if (intent != null) context.startActivity(android.content.Intent.createChooser(intent, "分享崩溃日志"))
         }
-        GroupFooter("第三方客户端，与网易云音乐、QQ 音乐、哔哩哔哩无关")
     }
 }
 

@@ -23,6 +23,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.unit.lerp
 import io.github.gwj0323.klang.PlayerUiState
 
@@ -94,7 +95,7 @@ fun GlassDock(
                 fullWidth = tabFull,
                 collapse = p,
                 onExpand = onExpand,
-                modifier = Modifier.align(Alignment.BottomStart).width(lerp(tabFull, circle, p)),
+                modifier = Modifier.align(Alignment.BottomStart).zIndex(1f).width(lerp(tabFull, circle, p)),
             )
             GlassCircleButton(
                 icon = Icons.Default.Search,
