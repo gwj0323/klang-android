@@ -103,15 +103,24 @@ class CloudViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { biliAccount.collectLatest { loadBiliHome() } }
     }
 
+    /** 首页内容是哪一天的。 */
+    private var homeDay = today()
+
+    /** 回到前台时调用：软件一直留在后台、过了零点，首页换成当天的内容。 */
+    fun refreshHomeIfNewDay() {
+        if (homeDay != today()) refreshHome()
+    }
+
     fun refreshHome() {
+        homeDay = today()
         loadNeteaseHome()
         loadQqHome()
         loadBiliHome()
     }
 
     private fun loadBiliHome() {
-        val d = today()
-        refreshInto({ cache.songs("bili_hot_$d") }, { bili.musicHot() }, { cache.saveSongs("bili_hot_$d", it) }) { r ->
+        // 不按天分开存：偶尔被风控拦下时，还能显示上一次的榜单
+        refreshInto({ cache.songs("bili_hot_v2") }, { bili.musicHot().ifEmpty { error("榜单加载失败") } }, { cache.saveSongs("bili_hot_v2", it) }) { r ->
             _home.update { it.copy(biliHot = r) }
         }
         if (!bili.isLoggedIn) {

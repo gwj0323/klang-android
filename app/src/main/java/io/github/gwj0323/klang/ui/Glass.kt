@@ -292,7 +292,7 @@ private fun NotPlayingPill(modifier: Modifier) {
 }
 
 /** 底部浮动控件统一高度：标签栏、搜索按钮、迷你播放器一样高。 */
-val DockHeight = 64.dp
+val DockHeight = 56.dp
 val DockGap = 10.dp
 
 /** 底栏离系统手势条的距离：留够空隙，拇指好按，也不容易误触上滑手势。 */

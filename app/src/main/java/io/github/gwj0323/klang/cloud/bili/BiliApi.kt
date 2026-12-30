@@ -369,9 +369,12 @@ class BiliApi(
         }.getOrDefault(emptyList())
     }
 
-    /** 音乐区热门（排行榜，不用登录）。 */
+    /**
+     * 音乐区热门（排行榜，不用登录）。
+     * 1003 是改版后的音乐分区；旧的 3 还能请求，但内容停在 2025 年 4 月，不能用。新分区要带签名，否则会被风控。
+     */
     suspend fun musicHot(): List<Song> {
-        val r = get("https://api.bilibili.com/x/web-interface/ranking/v2", mapOf("rid" to "3", "type" to "all"))
+        val r = get("https://api.bilibili.com/x/web-interface/ranking/v2", mapOf("rid" to "1003", "type" to "all"), wbi = true)
         return r.obj("data").arr("list").objects().mapNotNull { o ->
             val bvid = o.str("bvid")?.takeIf(bvRx::matches) ?: return@mapNotNull null
             val owner = o.obj("owner")

@@ -61,9 +61,9 @@ import kotlin.math.sign
 
 data class TabItem(val label: String, val icon: ImageVector)
 
-/** 栏内边距和胶囊高度：64dp 的栏里放 56dp 的胶囊。 */
+/** 栏内边距和胶囊高度：56dp 的栏里放 48dp 的胶囊。 */
 private val BarInset = 4.dp
-private val PillHeight = 56.dp
+private val PillHeight = 48.dp
 
 /**
  * 悬浮玻璃标签栏，画法、尺寸和手感参照 AndroidLiquidGlass 示例里的 LiquidBottomTabs（Apache-2.0）：
@@ -305,8 +305,8 @@ private fun TabRow(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
             ) {
-                Icon(item.icon, null, tint = color, modifier = Modifier.size(28.dp))
-                Text(item.label, fontSize = 12.sp, lineHeight = 14.sp, fontWeight = FontWeight.Medium, color = color)
+                Icon(item.icon, null, tint = color, modifier = Modifier.size(24.dp))
+                Text(item.label, fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.Medium, color = color)
             }
         }
     }
