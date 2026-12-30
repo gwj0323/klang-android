@@ -255,9 +255,9 @@ class NeteaseApi(
         }
     }
 
-    /** 热门歌单（按分类，未登录可用）。 */
-    suspend fun hotPlaylists(cat: String = "全部", limit: Int = 12): List<CloudPlaylist> {
-        val res = call("/weapi/playlist/list", JSONObject().put("cat", cat).put("order", "hot").put("limit", limit).put("offset", 0).put("total", true))
+    /** 热门歌单（按分类，未登录可用）。这个榜变得很慢，只取最前面几个会一直是那些，所以分批取，[batch] 是第几批。 */
+    suspend fun hotPlaylists(cat: String = "全部", limit: Int = 12, batch: Int = 0): List<CloudPlaylist> {
+        val res = call("/weapi/playlist/list", JSONObject().put("cat", cat).put("order", "hot").put("limit", limit).put("offset", batch * limit).put("total", true))
         if (!res.ok()) return emptyList()
         return res.arr("playlists").objects().mapNotNull { pl ->
             val id = pl.long("id").takeIf { it != 0L } ?: return@mapNotNull null

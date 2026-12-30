@@ -412,7 +412,7 @@ fun KlangApp(
                             if (!librarySearch) vm.setQuery("")
                         },
                         onOpenSettings = { stack.add(Screen.Settings) },
-                        onRefreshHome = cloud::refreshHome,
+                        onRefreshHome = cloud::pullRefreshHome,
                         snackbar = snackbar,
                         bottomSpace = dockSpace,
                     ) { padding ->

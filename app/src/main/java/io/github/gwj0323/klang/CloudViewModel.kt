@@ -111,6 +111,15 @@ class CloudViewModel(app: Application) : AndroidViewModel(app) {
         if (homeDay != today()) refreshHome()
     }
 
+    /** 热门歌单在当天那一批的基础上又往后换了几批。 */
+    private var hotShift = 0
+
+    /** 下拉刷新：热门歌单换下一批，其他内容照常刷新。 */
+    fun pullRefreshHome() {
+        hotShift++
+        refreshHome()
+    }
+
     fun refreshHome() {
         homeDay = today()
         loadNeteaseHome()
@@ -168,9 +177,7 @@ class CloudViewModel(app: Application) : AndroidViewModel(app) {
         refreshInto({ cache.playlists("netease_top_$d") }, { netease.toplists().ifEmpty { error("排行榜加载失败") } }, { cache.savePlaylists("netease_top_$d", it) }) { r ->
             _home.update { it.copy(toplists = r) }
         }
-        refreshInto({ cache.playlists("netease_hot_$d") }, { netease.hotPlaylists() }, { cache.savePlaylists("netease_hot_$d", it) }) { r ->
-            _home.update { it.copy(hotPlaylists = r) }
-        }
+        loadHotPlaylists()
         refreshInto({ cache.songs("netease_new_$d") }, { netease.newSongs() }, { cache.saveSongs("netease_new_$d", it) }) { r ->
             _home.update { it.copy(newSongs = r) }
         }
@@ -183,6 +190,25 @@ class CloudViewModel(app: Application) : AndroidViewModel(app) {
         refreshInto({ cache.songs(dailyKey) }, { netease.dailyRecommend() }, { cache.saveSongs(dailyKey, it) }) { r -> _home.update { it.copy(neteaseDaily = r) } }
         refreshInto({ cache.playlists("netease_playlists") }, { netease.userPlaylists() }, { cache.savePlaylists("netease_playlists", it) }) { r ->
             _home.update { it.copy(neteasePlaylists = r) }
+        }
+    }
+
+    /** 热门歌单分 [HOT_BATCHES] 批，每天换一批。 */
+    private fun loadHotPlaylists() {
+        val now = System.currentTimeMillis()
+        val day = (now + java.util.TimeZone.getDefault().getOffset(now)) / 86_400_000L
+        val shift = hotShift
+        val batch = ((day + shift) % HOT_BATCHES).toInt()
+        val key = "netease_hot_${today()}"
+        refreshInto(
+            // 已经显示着的先留着，新的一批到了再换
+            { (_home.value.hotPlaylists as? Load.Done)?.value ?: cache.playlists(key) },
+            { netease.hotPlaylists(batch = batch).ifEmpty { error("歌单加载失败") } },
+            // 只存当天的那一批，重新打开时先看到的就和随后加载的一致
+            { if (shift == 0) cache.savePlaylists(key, it) },
+        ) { r ->
+            // 连着下拉时，只认最后一次
+            if (shift == hotShift) _home.update { it.copy(hotPlaylists = r) }
         }
     }
 
@@ -627,3 +653,5 @@ class CloudViewModel(app: Application) : AndroidViewModel(app) {
         return Bitmap.createBitmap(pixels, size, size, Bitmap.Config.ARGB_8888)
     }
 }
+
+private const val HOT_BATCHES = 8
